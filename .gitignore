@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# deps / builds
+node_modules/
+.next/
+out/
+dist/
+.vercel/
+
+# misc
+.tavily/
+.DS_Store
+*.log
+
+# next / ts
+*.tsbuildinfo
+next-env.d.ts
+/build
+/coverage
+*.pem

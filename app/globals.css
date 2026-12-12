@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --bg: #0b1320;
+  --bg2: #111c2d;
+  --card: #16233a;
+  --ink: #eef3f8;
+  --mute: #9fb0c4;
+  --ice: #7cc4ff;
+  --red: #ff4a3d;
+  --line: #24364f;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-archivo), var(--font-inter), sans-serif;
+}
+
+html, body { background: var(--bg); color: var(--ink); }
+body { font-family: var(--font-inter), system-ui, sans-serif; }
+
+.font-display { font-family: var(--font-archivo), var(--font-inter), sans-serif; font-weight: 800; font-stretch: 112%; letter-spacing: -0.005em; }
+
+.nh-card { background: #16233aee; backdrop-filter: blur(10px); border: 1px solid #ffffff0d; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 40px -20px #000a; }
+
+.nh-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 6px; transition: background .15s; }
+.nh-row:hover { background: #ffffff08; }
+
+.chip { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: #24364f; color: var(--ice); white-space: nowrap; }
+.chip-t { background: #3a2330; color: #ffb3ab; }
+
+@keyframes nh-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.nh-in { animation: nh-in .45s cubic-bezier(.2,.7,.2,1) both; }
+
+@keyframes nh-shimmer { 0% { background-position: -300px 0; } 100% { background-position: 300px 0; } }
+.nh-shimmer { background: linear-gradient(90deg, #1d2d47 0%, #2a3e5c 50%, #1d2d47 100%); background-size: 600px 100%; animation: nh-shimmer 1.4s linear infinite; }
+.nh-shimmer-light { background: linear-gradient(90deg, #ffffff22 0%, #ffffff55 50%, #ffffff22 100%); background-size: 600px 100%; animation: nh-shimmer 1.4s linear infinite; }
+
+.nh-scroll { scrollbar-width: thin; scrollbar-color: #24364f transparent; }
+
+/* building marker */
+.nh-marker { position: relative; width: 22px; height: 22px; }
+.nh-marker i { position: absolute; inset: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #ff4a3d, 0 0 24px 6px #ff4a3daa; }
+.nh-marker span { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #ff4a3d; animation: nh-pulse 2s ease-out infinite; }
+.nh-marker span:nth-child(2) { animation-delay: 1s; }
+@keyframes nh-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
+
+.mapboxgl-ctrl-attrib, .maplibregl-ctrl-attrib { opacity: .5; }
