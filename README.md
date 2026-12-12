@@ -32,26 +32,33 @@ Tavily searches and reads the web while the city data loads: news coverage, laws
 
 ![Building report card: live web findings](docs/screenshots/4-live-web.jpg)
 
-### 4. What to do now
+### 4. Who's behind the LLC
+Buildings are owned by LLCs. Tavily resolves the registered owner into a person: it searches the LLC with a second identifier from city records (head officer or business address) and reads the pages that state it. Claude fills the record only from those pages and marks it confirmed when two identifiers agree. For the demo building: Dardani Investment Group LLC → head officer Gjok Paloka.
+
+### 5. What to do now
 A 311 complaint text, a demand letter citing the law and the building's own record, the escalation path (311 → HPD → HP Action in Housing Court → tenant organizers → council member), and the nearest drop-in center tonight. Available in English, Spanish, Chinese, Bengali, Russian and Haitian Creole.
 
 ![Action pack](docs/screenshots/5-action-pack.jpg)
 
 ## How Claude and Tavily work together
 
+Tavily skills used: **Search** (search, extract, crawl), **Research** (structured, streamed `/research`), **Entity** (owner identity).
+
 ```
 address ─► NYC GeoSearch ─► building (BBL)
              ├─► Open-Meteo + heat-law code ─► verdict            (~1s)
              ├─► NYC open data (311, HPD) ─► city records         (~4s)
-             └─► Tavily, 4 lanes in parallel:
+             └─► Tavily, 5 lanes in parallel:
                    landlord dossier  /research + output_schema, streamed
                    recent news       /search  topic=news, last month, NYC outlets preferred
                    tenant voices     /search + /extract with a heat query (verbatim quotes)
                    warm place        /crawl with instructions (falls back to city drop-in data)
+                   owner identity    Entity recipe: /search with two identifiers + /extract
                         │
                         ▼
                  Claude: explains the verdict, writes the action pack,
-                 fact-checks every web claim against extracted text
+                 fact-checks every web claim against extracted text,
+                 resolves who's behind the owner LLC
 ```
 
 - **The law is code; Claude explains it.** `lib/heat-law.ts` decides whether heat is owed, so the model never guesses at the rule.
@@ -78,7 +85,8 @@ Replay a recorded real run without spending credits: http://localhost:3000/?demo
 |---|---|
 | `app/api/agent/route.ts` | Streams the whole run to the page (server-sent events). |
 | `lib/agent/` | Orchestration + Claude: verdict explanation, action pack, fact-check of every web claim. |
-| `lib/tavily/lanes.ts` | The four Tavily lanes. |
+| `lib/tavily/lanes.ts` | The five Tavily lanes. |
+| `lib/agent/entity.ts` | Owner identity: Claude fills a confirmed owner record from Tavily pages only. |
 | `lib/data/` | NYC open data: GeoSearch, 311, HPD complaints / violations / litigations / registrations, Open-Meteo, drop-in centers. |
 | `lib/heat-law.ts` | The NYC heat rule as plain code. |
 | `components/` | 3D map (Mapbox, MapLibre fallback) and the results panel. |
