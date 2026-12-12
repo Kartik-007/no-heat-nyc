@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  devIndicators: false, // hide the dev badge in screen recordings
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
