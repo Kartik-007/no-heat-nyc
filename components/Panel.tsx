@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ReportRow } from "@/lib/types";
 import { LANES, ago, type RunState } from "@/lib/client/state";
 
-const LANE_NAME: Record<string, string> = { dossier: "dossier", news: "news", tenants: "tenants", warm: "warm place" };
+const LANE_NAME: Record<string, string> = { dossier: "dossier", news: "news", tenants: "tenants", warm: "warm place", entity: "entity" };
 
 function fmtDate(d: string) {
   const t = Date.parse(d);
@@ -245,6 +245,27 @@ function OwnerCard({ s }: { s: RunState }) {
             <div className="font-display text-[16px]">{b.owner.name}</div>
           )}
           {b.owner.businessAddress && <div className="text-[12.5px] text-[var(--mute)]">{b.owner.businessAddress}</div>}
+        </div>
+      )}
+      {s.ownerProfile && (s.ownerProfile.people.length > 0 || s.ownerProfile.summary) && (
+        <div className="mb-2 rounded-lg border border-[var(--line)] p-2.5">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-semibold uppercase tracking-wider text-[var(--mute)]">Who&apos;s behind it</span>
+            <span className="chip chip-t">Tavily · entity{s.ownerProfile.confirmed ? " · confirmed" : ""}</span>
+          </div>
+          {s.ownerProfile.summary && <div className="mb-1 text-[13px]">{s.ownerProfile.summary}</div>}
+          {s.ownerProfile.people.map((p) => (
+            <a key={p.name + p.role} href={p.source} target="_blank" rel="noopener noreferrer" className="flex justify-between gap-2 border-t border-[var(--line)] py-1 text-[13px] hover:underline">
+              <span>{p.name}</span>
+              <span className="text-[var(--mute)]">{p.role} ↗</span>
+            </a>
+          ))}
+          {s.ownerProfile.relatedCompanies.length > 0 && (
+            <div className="mt-1 text-[12px] text-[var(--mute)]">
+              Related: {s.ownerProfile.relatedCompanies.map((c) => c.name).join(", ")}
+            </div>
+          )}
+          {s.ownerProfile.matchedOn && <div className="mt-1 text-[11px] text-[var(--mute)]">Matched on {s.ownerProfile.matchedOn}</div>}
         </div>
       )}
       {!!b.portfolio?.length && (

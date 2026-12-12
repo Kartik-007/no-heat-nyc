@@ -27,3 +27,4 @@ next-env.d.ts
 /build
 /coverage
 *.pem
+node_modules

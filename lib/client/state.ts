@@ -5,6 +5,7 @@ import type {
   Geo,
   HeatVerdict,
   LaneId,
+  OwnerProfile,
   ReportRow,
   WarmPlace,
   Weather,
@@ -29,6 +30,7 @@ export type RunState = {
   webRows: ReportRow[];
   image?: { url: string; sourceUrl?: string };
   warm?: WarmPlace;
+  ownerProfile?: OwnerProfile;
   pack?: ActionPack;
   doneMs?: number;
   error?: string;
@@ -39,6 +41,7 @@ export const LANES: { id: LaneId; label: string }[] = [
   { id: "news", label: "Recent news" },
   { id: "tenants", label: "Tenant voices" },
   { id: "warm", label: "Warm place tonight" },
+  { id: "entity", label: "Owner identity" },
 ];
 
 export const initialRun = (): RunState => ({
@@ -49,6 +52,7 @@ export const initialRun = (): RunState => ({
     news: { status: "idle" },
     tenants: { status: "idle" },
     warm: { status: "idle" },
+    entity: { status: "idle" },
   },
   webRows: [],
 });
@@ -92,6 +96,8 @@ export function reducer(s: RunState, a: Action): RunState {
     }
     case "image":
       return { ...s, image: { url: e.url, sourceUrl: e.sourceUrl } };
+    case "owner_profile":
+      return { ...s, ownerProfile: e.profile };
     case "warm_place":
       return { ...s, warm: e.place };
     case "action_pack":

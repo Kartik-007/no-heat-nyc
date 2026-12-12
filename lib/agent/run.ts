@@ -2,7 +2,8 @@
 import { owedHeat } from "../heat-law";
 import type { AgentEvent, AgentRequest, BuildingRecord, Geo, HeatVerdict, LaneId, WarmPlace, Weather } from "../types";
 import { synthesize } from "./claude";
-import { LANE_TIMEOUT_MS, laneDossier, laneNews, laneTenants, laneWarm, withTimeout, type LaneContext, type LaneResult } from "../tavily/lanes";
+import { LANE_TIMEOUT_MS, laneDossier, laneEntity, laneNews, laneTenants, laneWarm, withTimeout, type LaneContext, type LaneResult } from "../tavily/lanes";
+import { resolveOwner } from "./entity";
 
 export type Emit = (e: AgentEvent) => void;
 
@@ -73,7 +74,7 @@ export async function runAgent(req: AgentRequest, emit: Emit): Promise<void> {
     await Promise.race([buildingP, sleep(6000)]);
     const ctx: LaneContext = { address: geo?.label ?? req.address, owner: building?.owner?.name, headOfficer: building?.owner?.headOfficer, borough: geo?.borough };
 
-    emit({ type: "step", label: "Searching the live web (4 lanes)", tool: "tavily" });
+    emit({ type: "step", label: "Searching the live web (5 lanes)", tool: "tavily" });
     const runLane = async (id: LaneId, fn: (progress: (m: string, s?: number) => void) => Promise<LaneResult>): Promise<LaneResult | null> => {
       emit({ type: "lane", lane: id, status: "start" });
       try {
@@ -88,6 +89,15 @@ export async function runAgent(req: AgentRequest, emit: Emit): Promise<void> {
     };
 
     const dossierP = runLane("dossier", (p) => laneDossier(ctx, p));
+    // Owner identity (Tavily Entity skill): runs on its own, never blocks the pack or the rows.
+    const entityP = (async () => {
+      await buildingP; // needs the registered owner; doesn't block the other lanes
+      const o = building?.owner;
+      const r = await runLane("entity", (p) => laneEntity({ ...ctx, owner: o?.name, headOfficer: o?.headOfficer, businessAddress: o?.businessAddress }, p));
+      if (!r || r.lane !== "entity" || !o) return;
+      const profile = await withTimeout(resolveOwner(o, ctx.address, r), 30000, "owner identity");
+      emit({ type: "owner_profile", profile });
+    })().catch((e) => emit({ type: "step", label: `Owner identity unavailable: ${msg(e)}` }));
     const fastP = Promise.all([
       runLane("news", async (p) => {
         const r = await laneNews(ctx, p);
@@ -124,7 +134,7 @@ export async function runAgent(req: AgentRequest, emit: Emit): Promise<void> {
       emit({ type: "rows", rows: out.rows });
     })().catch((e) => emit({ type: "error", message: `Fact-check failed: ${msg(e)}` }));
 
-    await Promise.all([packP, rowsP]);
+    await Promise.all([packP, rowsP, entityP]);
     emit({ type: "done", ms: Date.now() - t0 });
   } catch (e) {
     emit({ type: "error", message: msg(e) });

@@ -34,7 +34,7 @@ export type HeatVerdict = {
   violation?: boolean; // only when indoorF given
 };
 
-export type LaneId = "dossier" | "news" | "tenants" | "warm";
+export type LaneId = "dossier" | "news" | "tenants" | "warm" | "entity";
 
 export type ReportRow = {
   id: string;
@@ -84,6 +84,17 @@ export type BuildingRecord = {
   hpdUrl?: string; // HPD Online building page
 };
 
+// Owner identity resolved with the Tavily Entity skill recipe (two identifiers must agree).
+export type OwnerProfile = {
+  legalName: string;
+  confirmed: boolean; // true only when two identifiers agree (LLC name + officer or address)
+  matchedOn?: string; // which identifiers agreed
+  people: { name: string; role: string; source: string }[];
+  relatedCompanies: { name: string; source: string }[];
+  summary?: string;
+  sources: string[];
+};
+
 export type WarmPlace = {
   name: string;
   address: string;
@@ -114,6 +125,7 @@ export type AgentEvent =
   | { type: "rows"; rows: ReportRow[] } // fact-checked web rows
   | { type: "image"; url: string; sourceUrl?: string }
   | { type: "warm_place"; place: WarmPlace }
+  | { type: "owner_profile"; profile: OwnerProfile }
   | { type: "action_pack"; pack: ActionPack }
   | { type: "done"; ms: number }
   | { type: "error"; message: string };

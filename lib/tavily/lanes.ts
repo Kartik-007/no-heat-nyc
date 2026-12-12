@@ -16,7 +16,8 @@ export type DossierResult = { lane: "dossier"; data: Record<string, unknown> | n
 export type NewsResult = { lane: "news"; answer?: string; docs: SourceDoc[]; image?: { url: string; sourceUrl?: string } };
 export type TenantsResult = { lane: "tenants"; docs: SourceDoc[] };
 export type WarmResult = { lane: "warm"; place?: WarmPlace; docs: SourceDoc[] };
-export type LaneResult = DossierResult | NewsResult | TenantsResult | WarmResult;
+export type EntityResult = { lane: "entity"; docs: SourceDoc[] };
+export type LaneResult = DossierResult | NewsResult | TenantsResult | WarmResult | EntityResult;
 
 export type LaneContext = { address: string; owner?: string; headOfficer?: string; borough?: string };
 
@@ -201,4 +202,29 @@ export async function laneWarm(ctx: LaneContext, progress: LaneProgress, fallbac
   return { lane: "warm", place, docs: docs.slice(0, 4) };
 }
 
-export const LANE_TIMEOUT_MS: Record<LaneId, number> = { dossier: 55000, news: 25000, tenants: 25000, warm: 25000 };
+export const LANE_TIMEOUT_MS: Record<LaneId, number> = { dossier: 55000, news: 25000, tenants: 25000, warm: 25000, entity: 30000 };
+
+// ---------- Lane 5: owner identity (Tavily Entity skill recipe) ----------
+// Search the LLC with a second identifier (head officer / business address), then extract the pages
+// that own the facts. Claude only fills fields those pages state (lib/agent/entity.ts).
+export async function laneEntity(ctx: LaneContext & { businessAddress?: string }, progress: LaneProgress): Promise<EntityResult> {
+  if (!ctx.owner) throw new Error("no registered owner to resolve");
+  const second = ctx.headOfficer ?? ctx.businessAddress ?? ctx.address.split(",")[0];
+  progress(`Resolving "${ctx.owner}"`);
+  const r = await tvly().search(`"${ctx.owner}" ${second} New York owner principal`, { searchDepth: "advanced", maxResults: 6, chunksPerSource: 3 });
+  const docs: SourceDoc[] = r.results.map((x) => ({ url: x.url, title: x.title, date: x.publishedDate, text: clip(x.content, 1200) }));
+  const urls = r.results.slice(0, 3).map((x) => x.url);
+  progress(`Reading ${urls.length} pages`, r.results.length);
+  if (urls.length) {
+    try {
+      const ex = await tvly().extract(urls, { query: `${ctx.owner} owner principal officer member managing agent`, chunksPerSource: 3, extractDepth: "basic", format: "text", timeout: 15 });
+      for (const e of ex.results) {
+        const d = docs.find((x) => x.url === e.url);
+        if (d) d.text = clip(e.rawContent, 2500);
+      }
+    } catch (e) {
+      progress(`Extract failed: ${(e as Error).message}`);
+    }
+  }
+  return { lane: "entity", docs: docs.slice(0, 6) };
+}
