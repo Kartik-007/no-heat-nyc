@@ -72,6 +72,16 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const probe = document.createElement("canvas");
+      if (!(probe.getContext("webgl2") || probe.getContext("webgl"))) {
+        if (el.current) {
+          el.current.style.opacity = "1";
+          el.current.innerHTML =
+            '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:#9fb0c4;font:15px Inter,system-ui,sans-serif;text-align:center">' +
+            "The 3D map needs WebGL, which is off in this browser. In Chrome: Settings → System → turn on \u201cUse graphics acceleration when available\u201d, then relaunch.</div>";
+        }
+        return;
+      }
       let map: AnyMap;
       if (TOKEN) {
         const mapboxgl = (await import("mapbox-gl")).default;
