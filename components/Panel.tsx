@@ -103,13 +103,15 @@ function ProgressCard({ s }: { s: RunState }) {
               >
                 <div className="flex items-center gap-1.5 font-semibold">
                   {ls.status === "done" ? <Check /> : ls.status === "idle" ? <span className="h-3.5 w-3.5 rounded-full border border-[var(--line)]" /> : ls.status === "error" ? <span className="text-[var(--red)]">!</span> : <Spinner />}
-                  {l.label}
+                  {l.id === "warm" && s.warm && s.warm.source !== "tavily" ? "Nearest drop-in center" : l.label}
                   {l.id === "dossier" && ls.status !== "done" && ls.status !== "idle" && (
                     <span className="ml-auto text-[10.5px] font-normal uppercase tracking-wider text-[var(--ice)]">Tavily research</span>
                   )}
                 </div>
                 <div className="mt-0.5 truncate text-[11.5px] text-[var(--mute)]">
-                  {ls.status === "done"
+                  {l.id === "warm" && s.warm && s.warm.source !== "tavily"
+                    ? `NYC data · ${s.warm.name}`
+                    : ls.status === "done"
                     ? `${ls.sources != null ? `${ls.sources} sources · ` : ""}found ${ago(ls.doneAt)}`
                     : ls.status === "error"
                       ? "unavailable"
