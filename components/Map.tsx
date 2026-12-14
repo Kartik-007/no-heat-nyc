@@ -10,6 +10,8 @@ type Props = {
   nearby: Complaint[];
   target?: Geo;
   portfolio?: PortfolioBuilding[];
+  onUnavailable?: () => void; // called when the map can't run here (no WebGL); the page shows its own notice
+  hideCitywide?: boolean; // a run's nearby complaints failed to load: no red dots around the building at all
 };
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
@@ -56,13 +58,17 @@ function darkenLiberty(map: AnyMap) {
   }
 }
 
-export default function Map({ citywide, nearby, target, portfolio }: Props) {
+export default function Map({ citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<AnyMap>(null);
   const libRef = useRef<AnyMap>(null);
   const readyRef = useRef(false);
   const markerRef = useRef<AnyMap>(null);
   const pending = useRef<(() => void)[]>([]);
+  const unavailableRef = useRef(onUnavailable);
+  useEffect(() => {
+    unavailableRef.current = onUnavailable;
+  }, [onUnavailable]);
 
   const whenReady = (fn: () => void) => {
     if (readyRef.current && mapRef.current) fn();
@@ -74,12 +80,7 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
     (async () => {
       const probe = document.createElement("canvas");
       if (!(probe.getContext("webgl2") || probe.getContext("webgl"))) {
-        if (el.current) {
-          el.current.style.opacity = "1";
-          el.current.innerHTML =
-            '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;color:#9fb0c4;font:15px Inter,system-ui,sans-serif;text-align:center">' +
-            "The 3D map needs WebGL, which is off in this browser. In Chrome: Settings → System → turn on \u201cUse graphics acceleration when available\u201d, then relaunch.</div>";
-        }
+        if (!cancelled) unavailableRef.current?.();
         return;
       }
       let map: AnyMap;
@@ -96,7 +97,7 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
           antialias: true,
           attributionControl: false,
         });
-        map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
+        map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
       } else {
         const mod: AnyMap = await import("maplibre-gl");
         const maplibregl = mod.default ?? mod;
@@ -111,8 +112,9 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
           container: el.current,
           style: "https://tiles.openfreemap.org/styles/liberty",
           ...START,
-          attributionControl: { compact: true },
+          attributionControl: false,
         });
+        map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
       }
       mapRef.current = map;
       setTimeout(() => el.current && (el.current.style.opacity = "1"), 3500);
@@ -122,6 +124,8 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
       });
       map.on("load", () => {
         if (!TOKEN) darkenLiberty(map);
+        // Start the compact attribution collapsed (the "i" button still opens it) so it never covers copy.
+        el.current?.querySelectorAll(".maplibregl-compact-show, .mapboxgl-compact-show").forEach((n) => n.classList.remove("maplibregl-compact-show", "mapboxgl-compact-show"));
         const slot = TOKEN ? { slot: "top" } : {};
         map.addSource("citywide", { type: "geojson", data: fc([]) });
         map.addSource("nearby", { type: "geojson", data: fc([]) });
@@ -207,6 +211,13 @@ export default function Map({ citywide, nearby, target, portfolio }: Props) {
       mapRef.current.getSource("portfolio")?.setData(fc(feats));
     });
   }, [portfolio]);
+
+  // Hide the citywide dots while the legend says nearby complaints couldn't be loaded.
+  useEffect(() => {
+    whenReady(() => {
+      for (const id of ["citywide-glow", "citywide-dot"]) mapRef.current.setLayoutProperty(id, "visibility", hideCitywide ? "none" : "visible");
+    });
+  }, [hideCitywide]);
 
   // target fly-to + marker
   useEffect(() => {

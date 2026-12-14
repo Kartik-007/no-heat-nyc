@@ -29,17 +29,17 @@ export function owedHeat(now: Date, outdoorF: number, indoorF?: number): HeatVer
   let reason: string;
 
   if (!inSeason) {
-    reason = "Heat season runs Oct 1 to May 31, so landlords don't have to provide heat right now (hot water at 120°F is still required).";
+    reason = "Heat season runs Oct 1 to May 31, so landlords don't have to provide heat outside it (hot water at 120°F is still required).";
   } else if (period === "night") {
     required = true;
     minIndoorF = 62;
-    reason = `It's ${nowNYC}, between 10 PM and 6 AM, so your apartment must be at least 62°F no matter the outdoor temperature.`;
+    reason = `At ${nowNYC}, between 10 PM and 6 AM, the apartment must be at least 62°F no matter the outdoor temperature.`;
   } else if (outdoorF < 55) {
     required = true;
     minIndoorF = 68;
-    reason = `It's ${nowNYC} and ${out}°F outside (below 55°F), so your apartment must be at least 68°F.`;
+    reason = `At ${nowNYC}, with ${out}°F outside (below 55°F), the apartment must be at least 68°F.`;
   } else {
-    reason = `It's ${nowNYC} and ${out}°F outside. Daytime heat is only required when it's below 55°F outside.`;
+    reason = `At ${nowNYC}, with ${out}°F outside, heat was not required: daytime heat is only required when it's below 55°F outside.`;
   }
 
   const v: HeatVerdict = { inSeason, period, required, minIndoorF, outdoorF: out, nowNYC, reason };

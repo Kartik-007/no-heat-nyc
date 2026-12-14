@@ -1,0 +1,123 @@
+{
+  "bbl": "2043410075",
+  "recordedAt": "2026-12-14T17:35:35.136Z",
+  "lanes": [
+    {
+      "lane": "warm",
+      "sources": 0,
+      "foundAt": "2026-12-14T17:35:44.996Z"
+    },
+    {
+      "lane": "tenants",
+      "sources": 5,
+      "foundAt": "2026-12-14T17:35:45.448Z"
+    },
+    {
+      "lane": "entity",
+      "sources": 6,
+      "foundAt": "2026-12-14T17:35:47.386Z"
+    },
+    {
+      "lane": "news",
+      "sources": 6,
+      "foundAt": "2026-12-14T17:36:01.389Z"
+    },
+    {
+      "lane": "dossier",
+      "sources": 9,
+      "foundAt": "2026-12-14T17:36:15.456Z"
+    }
+  ],
+  "failed": [],
+  "rows": [
+    {
+      "id": "web-0",
+      "kind": "web",
+      "label": "Contempt motion",
+      "value": "Tenants' lawyers announced a contempt motion against the building's owners",
+      "detail": "Per Bulwark, Nov 20, 2026: tenants with Legal Services NYC lawyers announced the motion for 11/21/2026. A court hearing on it was already scheduled. Relief sought: civil penalties, emotional damages and attorney fees.",
+      "date": "2026-11-20",
+      "sourceName": "Bulwark",
+      "url": "https://bulwark.nyc/news/67024/tenants-of-building-with-highest-per-unit-open-violations-in-new-york-",
+      "foundAt": "2026-12-14T17:36:19.860Z",
+      "lane": "entity",
+      "quote": "The owners have not appeared at any hearing in the tenants' case."
+    },
+    {
+      "id": "web-1",
+      "kind": "web",
+      "label": "Tenant on Hell Gate",
+      "value": "A tenant heated water on the stove to bathe",
+      "detail": "Hell Gate reported that a tenant of the building, after it lost utilities, washed using water heated on the stove. The report is undated in the provided text and refers to the period since November 11.",
+      "sourceName": "Hell Gate",
+      "url": "https://hellgatenyc.com/maga-landlord-bronx-tenants-freeze",
+      "foundAt": "2026-12-14T17:36:19.860Z",
+      "lane": "entity",
+      "quote": "he's bathed by heating a pan of water on his stove and carrying it to his bathroom in a bucket."
+    },
+    {
+      "id": "web-2",
+      "kind": "web",
+      "label": "Housing court cases",
+      "value": "OpenIgloo lists 17 housing court litigation cases for this building",
+      "detail": "Count for this building as shown by OpenIgloo; the source gives no date or period for the count.",
+      "sourceName": "OpenIgloo",
+      "url": "https://www.openigloo.com/building/nyc/2050000-2043410075/bronx-bronxdale-2265-olinville-avenue-10467",
+      "foundAt": "2026-12-14T17:36:19.860Z",
+      "lane": "tenants",
+      "quote": "This building has 17 housing court litigation cases."
+    },
+    {
+      "id": "web-3",
+      "kind": "web",
+      "label": "Hot water violations",
+      "value": "HPD issued Class C hot water violations in several apartments, Dec 8–10, 2026",
+      "detail": "Per BuildingBell's HPD data, Class C (immediately hazardous) violations under § 27-2031 for no hot water at all fixtures were issued Dec 8–10, 2026 in multiple apartments. Several were marked rent-impairing.",
+      "date": "2026-12-10",
+      "sourceName": "BuildingBell",
+      "url": "https://buildingbell.com/building/2050000/2265-olinville-avenue-bronx-10467",
+      "foundAt": "2026-12-14T17:36:34.847Z",
+      "lane": "dossier",
+      "quote": "provide hot water at all hot water fixtures in the entire apartment"
+    },
+    {
+      "id": "web-4",
+      "kind": "web",
+      "label": "Owner's record",
+      "value": "Augrented lists 846 violations and 1,065 311 complaints for Dardani Investment Group LLC (undated)",
+      "detail": "Augrented's aggregate public records for the owner entity show 846 recorded violations, 1,065 311 complaints and 2 eviction filings. It says this building has the worst record on file. The source gives no date.",
+      "sourceName": "Augrented",
+      "url": "https://augrented.com/nyc/landlord/dardani%20investment%20group%2C%20llc",
+      "foundAt": "2026-12-14T17:36:34.847Z",
+      "lane": "dossier"
+    }
+  ],
+  "profile": {
+    "legalName": "DARDANI INVESTMENT GROUP LLC",
+    "people": [
+      {
+        "name": "Gjok Paloka",
+        "role": "Head officer",
+        "source": "https://www.pincusco.com/property/2265-olinville-avenue"
+      }
+    ],
+    "relatedCompanies": [],
+    "sources": [
+      "https://www.pincusco.com/property/2265-olinville-avenue",
+      "https://hellgatenyc.com/maga-landlord-bronx-tenants-freeze",
+      "https://bulwark.nyc/news/67024/tenants-of-building-with-highest-per-unit-open-violations-in-new-york-",
+      "https://whoownswhat.justfix.org/address/BRONX/2265/OLINVILLE%20AVENUE%20"
+    ],
+    "confirmed": false
+  },
+  "warmPlace": {
+    "name": "Living Room",
+    "address": "800 Barretto Street, Bronx, NY 10474",
+    "lat": 40.8166,
+    "lng": -73.8899,
+    "hours": "Open 24 hours",
+    "url": "https://data.cityofnewyork.us/d/bmxf-3rd4",
+    "source": "dataset",
+    "distanceM": 5089
+  }
+}

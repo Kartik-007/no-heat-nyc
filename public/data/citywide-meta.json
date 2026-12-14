@@ -1,0 +1,8 @@
+{
+ "asOf": "2026-12-14T04:49:59.884Z",
+ "windowDays": 7,
+ "since": "2026-12-06T23:49:59",
+ "count": 9162,
+ "mapped": 9162,
+ "source": "NYC 311 Service Requests (erm2-nwe9), complaint type HEAT/HOT WATER"
+}

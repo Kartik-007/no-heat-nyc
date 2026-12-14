@@ -12,7 +12,7 @@ import type {
 } from "@/lib/types";
 
 export type LaneState = {
-  status: "idle" | "start" | "progress" | "done" | "error";
+  status: "idle" | "start" | "progress" | "done" | "error" | "unfinished"; // unfinished: the run ended while it was running
   message?: string;
   sources?: number;
   doneAt?: number;
@@ -28,6 +28,10 @@ export type RunState = {
   building?: BuildingRecord;
   lanes: Record<LaneId, LaneState>;
   webRows: ReportRow[];
+  webNotice?: string; // e.g. live web research paused for today
+  webRowsSeen?: boolean; // a rows event has arrived (possibly empty)
+  webErrors?: string[]; // web fact-check failures, shown in the web section
+  cutShort?: boolean; // the stream ended without "done": what is on screen is partial
   image?: { url: string; sourceUrl?: string };
   warm?: WarmPlace;
   ownerProfile?: OwnerProfile;
@@ -40,7 +44,7 @@ export const LANES: { id: LaneId; label: string }[] = [
   { id: "dossier", label: "Landlord dossier" },
   { id: "news", label: "Recent news" },
   { id: "tenants", label: "Tenant voices" },
-  { id: "warm", label: "Warm place tonight" },
+  { id: "warm", label: "Nearest drop-in center" },
   { id: "entity", label: "Owner identity" },
 ];
 
@@ -57,11 +61,19 @@ export const initialRun = (): RunState => ({
   webRows: [],
 });
 
+/** Lanes still searching when the run ends are shown as "didn't finish", never as a spinner. */
+function finishLanes(lanes: Record<LaneId, LaneState>): Record<LaneId, LaneState> {
+  const out = { ...lanes };
+  for (const id of Object.keys(out) as LaneId[]) if (out[id].status === "start" || out[id].status === "progress") out[id] = { ...out[id], status: "unfinished" };
+  return out;
+}
+
 export type Action = { type: "reset"; running?: boolean } | { type: "end" } | { type: "event"; event: AgentEvent };
 
 export function reducer(s: RunState, a: Action): RunState {
   if (a.type === "reset") return { ...initialRun(), running: a.running ?? false };
-  if (a.type === "end") return s.running ? { ...s, running: false } : s;
+  // The stream ended without "done" (cut or failed): stop every spinner and say the result is partial.
+  if (a.type === "end") return s.running ? { ...s, running: false, lanes: finishLanes(s.lanes), cutShort: s.steps.length > 0 } : s;
   const e = a.event;
   const now = Date.now();
   switch (e.type) {
@@ -85,14 +97,15 @@ export function reducer(s: RunState, a: Action): RunState {
             status: e.status,
             message: e.message ?? prev.message,
             sources: e.sources ?? prev.sources,
-            doneAt: e.status === "done" ? now : prev.doneAt,
+            doneAt: e.status === "done" ? (e.foundAt && !Number.isNaN(Date.parse(e.foundAt)) ? Date.parse(e.foundAt) : now) : prev.doneAt,
           },
         },
       };
     }
     case "rows": {
-      const ids = new Set(e.rows.map((r) => r.id));
-      return { ...s, webRows: [...s.webRows.filter((r) => !ids.has(r.id)), ...e.rows] };
+      // Each rows event carries the full list (phase 2 re-sends phase 1's rows with the dossier's appended), and its
+      // notice exactly: an event without one clears an earlier notice.
+      return { ...s, webRows: e.rows, webNotice: e.notice, webRowsSeen: true };
     }
     case "image":
       return { ...s, image: { url: e.url, sourceUrl: e.sourceUrl } };
@@ -103,9 +116,10 @@ export function reducer(s: RunState, a: Action): RunState {
     case "action_pack":
       return { ...s, pack: e.pack, warm: s.warm ?? e.pack.warmPlace };
     case "done":
-      return { ...s, running: false, doneMs: e.ms };
+      return { ...s, running: false, doneMs: e.ms, lanes: finishLanes(s.lanes) };
     case "error":
       // errors can be non-fatal; the stream ends on "done" (or the reader closing)
+      if (e.scope === "web") return { ...s, webErrors: [...(s.webErrors ?? []), e.message] };
       return { ...s, error: e.message };
     default:
       return s;

@@ -1,0 +1,133 @@
+{
+ "geo": {
+  "label": "2265 OLINVILLE AVENUE, Bronx, NY, USA",
+  "lat": 40.859497,
+  "lng": -73.86882,
+  "bbl": "2043410075",
+  "bin": "2050000",
+  "borough": "Bronx"
+ },
+ "heatComplaints30d": 167,
+ "heatComplaintsSeason": 307,
+ "openHeatViolations": 201,
+ "litigations": 17,
+ "repeatSeasons": 5,
+ "freezeScore": 100,
+ "freezeInputs": {
+  "heatComplaints30d": 72,
+  "heatComplaintsSeason": 149,
+  "openHeatViolations": 201,
+  "repeatSeasons": 5,
+  "litigations": 17
+ },
+ "owner": {
+  "name": "DARDANI INVESTMENT GROUP LLC",
+  "businessAddress": "2265 OLINVILLE AVENUE, Bronx, NY 10467",
+  "registrationId": "221400",
+  "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+  "headOfficer": "Gjok Paloka",
+  "contacts": [
+   {
+    "type": "CorporateOwner",
+    "name": "DARDANI INVESTMENT GROUP LLC"
+   },
+   {
+    "type": "HeadOfficer",
+    "name": "Gjok Paloka",
+    "title": "Member"
+   }
+  ],
+  "registrationEndDate": "2026-09-01T00:00:00.000",
+  "registrationUrl": "https://data.cityofnewyork.us/resource/feu5-w2e2.json?$where=registrationid%3D'221400'"
+ },
+ "portfolio": [],
+ "recentComplaints": [],
+ "rows": [
+  {
+   "id": "heat-30d",
+   "kind": "city",
+   "label": "Heat / hot water complaints to HPD, last 30 days",
+   "value": "167",
+   "sourceName": "HPD Complaints",
+   "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+   "detail": "72 not flagged as duplicates by HPD · from 21 apartments and building-wide",
+   "date": "2026-12-13T15:44:53.000",
+   "lane": "dossier"
+  },
+  {
+   "id": "heat-season",
+   "kind": "city",
+   "label": "Heat / hot water complaints to HPD since Oct 1, 2026",
+   "value": "307",
+   "sourceName": "HPD Complaints",
+   "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+   "detail": "149 not flagged as duplicates by HPD · from 25 apartments and building-wide",
+   "lane": "dossier"
+  },
+  {
+   "id": "repeat-seasons",
+   "kind": "city",
+   "label": "Prior winters with heat / hot water complaints (last 5)",
+   "value": "5 of 5",
+   "sourceName": "HPD Complaints",
+   "url": "https://data.cityofnewyork.us/resource/ygpa-z7cr.json?$where=bbl%3D'2043410075'%20AND%20major_category%3D'HEAT%2FHOT%20WATER'",
+   "lane": "dossier"
+  },
+  {
+   "id": "open-heat-violations",
+   "kind": "city",
+   "label": "Open heat / hot water violations",
+   "value": "201",
+   "sourceName": "HPD Violations",
+   "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+   "detail": "68 heat (§27-2028, 2029, 2032) · 133 hot water (§27-2031) · 201 class C (immediately hazardous) · plus 180 other heating / hot water system violations (boiler access, notices, heat sensors, fixtures)",
+   "lane": "dossier"
+  },
+  {
+   "id": "litigations",
+   "kind": "city",
+   "label": "HPD housing court cases",
+   "value": "17",
+   "sourceName": "HPD Litigations",
+   "url": "https://data.cityofnewyork.us/resource/59kj-x8nc.json?$where=bbl%3D'2043410075'",
+   "detail": "6 heat/hot water cases, 5 open/pending",
+   "date": "2026-10-26T00:00:00.000",
+   "lane": "dossier"
+  },
+  {
+   "id": "owner",
+   "kind": "city",
+   "label": "Owner on HPD registration",
+   "value": "DARDANI INVESTMENT GROUP LLC",
+   "sourceName": "HPD Registration Contacts",
+   "url": "https://data.cityofnewyork.us/resource/feu5-w2e2.json?$where=registrationid%3D'221400'",
+   "detail": "Head officer: Gjok Paloka · Registration expired Sep 1, 2026 · Self-reported to HPD by the owner.",
+   "date": "2025-05-16T00:00:00.000",
+   "lane": "dossier"
+  },
+  {
+   "id": "freeze-score",
+   "kind": "city",
+   "label": "Freeze Score",
+   "value": "100/100",
+   "sourceName": "No Heat NYC (computed from HPD data)",
+   "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+   "detail": "Computed by No Heat NYC from the city records above; complaint inputs use the non-duplicate counts. Not an official city rating.",
+   "lane": "dossier"
+  }
+ ],
+ "hpdBuildingId": "100292",
+ "hpdUrl": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+ "heatComplaints30dNonDup": 72,
+ "heatComplaintsSeasonNonDup": 149,
+ "complaintApartments30d": 21,
+ "complaintBuildingWide30d": true,
+ "complaintApartmentsSeason": 25,
+ "complaintBuildingWideSeason": true,
+ "openHeatOnlyViolations": 68,
+ "openHotWaterViolations": 133,
+ "openHeatViolationsClassC": 201,
+ "otherHeatingViolations": 180,
+ "units": 40,
+ "lotBuildings": 1
+}

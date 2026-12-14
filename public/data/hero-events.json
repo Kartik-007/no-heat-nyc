@@ -1,0 +1,760 @@
+[
+ {
+  "t": 28,
+  "event": {
+   "type": "step",
+   "label": "Finding your building",
+   "tool": "geosearch"
+  }
+ },
+ {
+  "t": 29,
+  "event": {
+   "type": "geo",
+   "geo": {
+    "label": "2265 OLINVILLE AVENUE, Bronx, NY, USA",
+    "lat": 40.859497,
+    "lng": -73.86882,
+    "bbl": "2043410075",
+    "bin": "2050000",
+    "borough": "Bronx"
+   }
+  }
+ },
+ {
+  "t": 29,
+  "event": {
+   "type": "step",
+   "label": "Checking the temperature outside",
+   "tool": "weather"
+  }
+ },
+ {
+  "t": 30,
+  "event": {
+   "type": "step",
+   "label": "Pulling HPD and 311 records",
+   "tool": "nyc-open-data"
+  }
+ },
+ {
+  "t": 36,
+  "event": {
+   "type": "step",
+   "label": "Searching the live web (5 lanes)",
+   "tool": "tavily"
+  }
+ },
+ {
+  "t": 127,
+  "event": {
+   "type": "weather",
+   "weather": {
+    "outdoorF": 61.9,
+    "observedAt": "2026-12-14T12:30",
+    "source": "Open-Meteo"
+   }
+  }
+ },
+ {
+  "t": 127,
+  "event": {
+   "type": "verdict",
+   "verdict": {
+    "inSeason": true,
+    "period": "day",
+    "required": false,
+    "minIndoorF": null,
+    "outdoorF": 62,
+    "nowNYC": "Mon 12:35 PM",
+    "reason": "At Mon 12:35 PM, with 62°F outside, heat was not required: daytime heat is only required when it's below 55°F outside."
+   }
+  }
+ },
+ {
+  "t": 6043,
+  "event": {
+   "type": "lane",
+   "lane": "warm",
+   "status": "start"
+  }
+ },
+ {
+  "t": 6043,
+  "event": {
+   "type": "lane",
+   "lane": "news",
+   "status": "start"
+  }
+ },
+ {
+  "t": 6044,
+  "event": {
+   "type": "lane",
+   "lane": "news",
+   "status": "progress",
+   "message": "Searching NYC news"
+  }
+ },
+ {
+  "t": 6056,
+  "event": {
+   "type": "lane",
+   "lane": "tenants",
+   "status": "start"
+  }
+ },
+ {
+  "t": 6056,
+  "event": {
+   "type": "lane",
+   "lane": "tenants",
+   "status": "progress",
+   "message": "Searching tenant forums"
+  }
+ },
+ {
+  "t": 6057,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "start"
+  }
+ },
+ {
+  "t": 6059,
+  "event": {
+   "type": "lane",
+   "lane": "warm",
+   "status": "progress",
+   "message": "Crawling nyc.gov DHS"
+  }
+ },
+ {
+  "t": 6459,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "Planning"
+  }
+ },
+ {
+  "t": 7880,
+  "event": {
+   "type": "building",
+   "building": {
+    "geo": {
+     "label": "2265 OLINVILLE AVENUE, Bronx, NY, USA",
+     "lat": 40.859497,
+     "lng": -73.86882,
+     "bbl": "2043410075",
+     "bin": "2050000",
+     "borough": "Bronx"
+    },
+    "heatComplaints30d": 167,
+    "heatComplaintsSeason": 307,
+    "openHeatViolations": 201,
+    "litigations": 17,
+    "repeatSeasons": 5,
+    "freezeScore": 100,
+    "freezeInputs": {
+     "heatComplaints30d": 72,
+     "heatComplaintsSeason": 149,
+     "openHeatViolations": 201,
+     "repeatSeasons": 5,
+     "litigations": 17
+    },
+    "owner": {
+     "name": "DARDANI INVESTMENT GROUP LLC",
+     "businessAddress": "2265 OLINVILLE AVENUE, Bronx, NY 10467",
+     "registrationId": "221400",
+     "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+     "headOfficer": "Gjok Paloka",
+     "contacts": [
+      {
+       "type": "CorporateOwner",
+       "name": "DARDANI INVESTMENT GROUP LLC"
+      },
+      {
+       "type": "HeadOfficer",
+       "name": "Gjok Paloka",
+       "title": "Member"
+      }
+     ],
+     "registrationEndDate": "2026-09-01T00:00:00.000",
+     "registrationUrl": "https://data.cityofnewyork.us/resource/feu5-w2e2.json?$where=registrationid%3D'221400'"
+    },
+    "portfolio": [],
+    "recentComplaints": [],
+    "rows": [
+     {
+      "id": "heat-30d",
+      "kind": "city",
+      "label": "Heat / hot water complaints to HPD, last 30 days",
+      "value": "167",
+      "sourceName": "HPD Complaints",
+      "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+      "detail": "72 not flagged as duplicates by HPD · from 21 apartments and building-wide",
+      "date": "2026-12-13T15:44:53.000",
+      "lane": "dossier"
+     },
+     {
+      "id": "heat-season",
+      "kind": "city",
+      "label": "Heat / hot water complaints to HPD since Oct 1, 2026",
+      "value": "307",
+      "sourceName": "HPD Complaints",
+      "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+      "detail": "149 not flagged as duplicates by HPD · from 25 apartments and building-wide",
+      "lane": "dossier"
+     },
+     {
+      "id": "repeat-seasons",
+      "kind": "city",
+      "label": "Prior winters with heat / hot water complaints (last 5)",
+      "value": "5 of 5",
+      "sourceName": "HPD Complaints",
+      "url": "https://data.cityofnewyork.us/resource/ygpa-z7cr.json?$where=bbl%3D'2043410075'%20AND%20major_category%3D'HEAT%2FHOT%20WATER'",
+      "lane": "dossier"
+     },
+     {
+      "id": "open-heat-violations",
+      "kind": "city",
+      "label": "Open heat / hot water violations",
+      "value": "201",
+      "sourceName": "HPD Violations",
+      "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+      "detail": "68 heat (§27-2028, 2029, 2032) · 133 hot water (§27-2031) · 201 class C (immediately hazardous) · plus 180 other heating / hot water system violations (boiler access, notices, heat sensors, fixtures)",
+      "lane": "dossier"
+     },
+     {
+      "id": "litigations",
+      "kind": "city",
+      "label": "HPD housing court cases",
+      "value": "17",
+      "sourceName": "HPD Litigations",
+      "url": "https://data.cityofnewyork.us/resource/59kj-x8nc.json?$where=bbl%3D'2043410075'",
+      "detail": "6 heat/hot water cases, 5 open/pending",
+      "date": "2026-10-26T00:00:00.000",
+      "lane": "dossier"
+     },
+     {
+      "id": "owner",
+      "kind": "city",
+      "label": "Owner on HPD registration",
+      "value": "DARDANI INVESTMENT GROUP LLC",
+      "sourceName": "HPD Registration Contacts",
+      "url": "https://data.cityofnewyork.us/resource/feu5-w2e2.json?$where=registrationid%3D'221400'",
+      "detail": "Head officer: Gjok Paloka · Registration expired Sep 1, 2026 · Self-reported to HPD by the owner.",
+      "date": "2025-05-16T00:00:00.000",
+      "lane": "dossier"
+     },
+     {
+      "id": "freeze-score",
+      "kind": "city",
+      "label": "Freeze Score",
+      "value": "100/100",
+      "sourceName": "No Heat NYC (computed from HPD data)",
+      "url": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+      "detail": "Computed by No Heat NYC from the city records above; complaint inputs use the non-duplicate counts. Not an official city rating.",
+      "lane": "dossier"
+     }
+    ],
+    "hpdBuildingId": "100292",
+    "hpdUrl": "https://hpdonline.nyc.gov/hpdonline/building/100292",
+    "heatComplaints30dNonDup": 72,
+    "heatComplaintsSeasonNonDup": 149,
+    "complaintApartments30d": 21,
+    "complaintBuildingWide30d": true,
+    "complaintApartmentsSeason": 25,
+    "complaintBuildingWideSeason": true,
+    "openHeatOnlyViolations": 68,
+    "openHotWaterViolations": 133,
+    "openHeatViolationsClassC": 201,
+    "otherHeatingViolations": 180,
+    "units": 40,
+    "lotBuildings": 1
+   }
+  }
+ },
+ {
+  "t": 7880,
+  "event": {
+   "type": "lane",
+   "lane": "entity",
+   "status": "start"
+  }
+ },
+ {
+  "t": 7881,
+  "event": {
+   "type": "lane",
+   "lane": "entity",
+   "status": "progress",
+   "message": "Resolving \"DARDANI INVESTMENT GROUP LLC\""
+  }
+ },
+ {
+  "t": 7884,
+  "event": {
+   "type": "warm_place",
+   "place": {
+    "name": "Living Room",
+    "address": "800 Barretto Street, Bronx, NY 10474",
+    "lat": 40.8166,
+    "lng": -73.8899,
+    "hours": "Open 24 hours",
+    "url": "https://data.cityofnewyork.us/d/bmxf-3rd4",
+    "source": "dataset",
+    "distanceM": 5089
+   }
+  }
+ },
+ {
+  "t": 7884,
+  "event": {
+   "type": "step",
+   "label": "Claude is writing your action pack",
+   "tool": "claude"
+  }
+ },
+ {
+  "t": 9860,
+  "event": {
+   "type": "lane",
+   "lane": "warm",
+   "status": "progress",
+   "message": "0 pages",
+   "sources": 0
+  }
+ },
+ {
+  "t": 9860,
+  "event": {
+   "type": "lane",
+   "lane": "warm",
+   "status": "done",
+   "sources": 0
+  }
+ },
+ {
+  "t": 10146,
+  "event": {
+   "type": "lane",
+   "lane": "tenants",
+   "status": "progress",
+   "message": "Reading 3 pages",
+   "sources": 6
+  }
+ },
+ {
+  "t": 10312,
+  "event": {
+   "type": "lane",
+   "lane": "tenants",
+   "status": "done",
+   "sources": 5
+  }
+ },
+ {
+  "t": 11887,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch"
+  }
+ },
+ {
+  "t": 11888,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch found 9 sources",
+   "sources": 9
+  }
+ },
+ {
+  "t": 12052,
+  "event": {
+   "type": "lane",
+   "lane": "entity",
+   "status": "progress",
+   "message": "Reading 3 pages",
+   "sources": 6
+  }
+ },
+ {
+  "t": 12250,
+  "event": {
+   "type": "lane",
+   "lane": "entity",
+   "status": "done",
+   "sources": 6
+  }
+ },
+ {
+  "t": 17833,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch"
+  }
+ },
+ {
+  "t": 17834,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch found 5 sources",
+   "sources": 14
+  }
+ },
+ {
+  "t": 20309,
+  "event": {
+   "type": "verdict",
+   "verdict": {
+    "inSeason": true,
+    "period": "day",
+    "required": false,
+    "minIndoorF": null,
+    "outdoorF": 62,
+    "nowNYC": "Mon 12:35 PM",
+    "reason": "At Mon 12:35 PM, with 62°F outside, heat was not required: daytime heat is only required when it's below 55°F outside."
+   },
+   "explanation": "At Mon 12:35 PM, with 62°F outside, heat was not required: daytime heat is only required when it's below 55°F outside. The building record is serious: 167 heat or hot water complaints to HPD in the last 30 days (72 not flagged as duplicates by HPD) from 21 apartments and building-wide, and 201 open violations for failing to supply heat or hot water. Complaints came in all 5 prior winters too."
+  }
+ },
+ {
+  "t": 20309,
+  "event": {
+   "type": "action_pack",
+   "pack": {
+    "language": "English",
+    "text311": "I am reporting no heat, or not enough heat, in my apartment at 2265 Olinville Avenue, Bronx. Heat must be provided October 1 to May 31: 68°F during the day when it is below 55°F outside, and 62°F at night. This building has 167 heat or hot water complaints to HPD in the last 30 days (72 not flagged as duplicates by HPD) from 21 apartments and building-wide, and 201 open violations for failing to supply heat or hot water. Please inspect.",
+    "demandLetter": "December 14, 2026\n\nTo: DARDANI INVESTMENT GROUP LLC\nAttn: Gjok Paloka\n\nRe: No heat at 2265 Olinville Avenue, Bronx, NY\n\nI am a tenant at this building. I am writing because I have no heat, or not enough heat, in my apartment, and heat has not been provided when the law requires it.\n\nUnder NYC Admin Code §27-2029, from October 1 to May 31 an owner must provide heat of at least 68°F during the day when it is below 55°F outside, and at least 62°F at night.\n\nThe city record for this building shows:\n- 167 heat or hot water complaints to HPD in the last 30 days (72 not flagged as duplicates by HPD), from 21 apartments and building-wide\n- 307 heat or hot water complaints to HPD since October 1 (149 not flagged as duplicates by HPD)\n- 201 open violations for failing to supply heat or hot water, all Class C\n- 17 HPD housing court cases\n- heat or hot water complaints in each of the last 5 winters\n\nI demand that you restore reliable heat to the building immediately. I am filing a 311 complaint and will pursue HPD enforcement and an HP Action in Housing Court if heat is not restored.\n\n311 service request number: [________]\n\nSincerely,\n[Your name]\n[Your phone/email]",
+    "escalation": [
+     {
+      "step": "File a 311 heat complaint and keep the service request number.",
+      "who": "311 / NYC HPD",
+      "how": "Go to the 311 portal or call 311, report no heat or not enough heat at 2265 Olinville Avenue, and paste the prepared text.",
+      "url": "https://portal.311.nyc.gov"
+     },
+     {
+      "step": "Follow up with HPD about the complaint and the open violations.",
+      "who": "HPD (Department of Housing Preservation and Development)",
+      "how": "Ask HPD to inspect and issue violations if there is no heat; keep any inspection or violation numbers.",
+      "url": "https://www.nyc.gov/site/hpd/index.page"
+     },
+     {
+      "step": "Start an HP Action to force repairs.",
+      "who": "Housing Court (HP Action)",
+      "how": "File online or at the Bronx Housing Court clerk's office, or ask HPD for help. You can do this without a lawyer.",
+      "url": "https://www.nyc.gov/site/hpd/services-and-information/housing-court.page"
+     },
+     {
+      "step": "Organize with neighbors and get free advice.",
+      "who": "Tenant union / Met Council on Housing",
+      "how": "Contact Met Council on Housing for tenant rights advice and help forming a tenant association with other apartments in the building.",
+      "url": "https://www.metcouncilonhousing.org"
+     },
+     {
+      "step": "Ask for political pressure on the owner.",
+      "who": "Your City Council member",
+      "how": "Look up your district, and email or call the office with the 311 number and the building's record.",
+      "url": "https://council.nyc.gov/districts/"
+     }
+    ],
+    "warmPlace": {
+     "name": "Living Room",
+     "address": "800 Barretto Street, Bronx, NY 10474",
+     "lat": 40.8166,
+     "lng": -73.8899,
+     "hours": "Open 24 hours",
+     "url": "https://data.cityofnewyork.us/d/bmxf-3rd4",
+     "source": "dataset",
+     "distanceM": 5089
+    }
+   }
+  }
+ },
+ {
+  "t": 21451,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch"
+  }
+ },
+ {
+  "t": 21452,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebExtract"
+  }
+ },
+ {
+  "t": 21452,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch found 5 sources",
+   "sources": 19
+  }
+ },
+ {
+  "t": 21453,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebExtract found 0 sources",
+   "sources": 19
+  }
+ },
+ {
+  "t": 26253,
+  "event": {
+   "type": "lane",
+   "lane": "news",
+   "status": "progress",
+   "message": "6 articles",
+   "sources": 6
+  }
+ },
+ {
+  "t": 26253,
+  "event": {
+   "type": "lane",
+   "lane": "news",
+   "status": "done",
+   "sources": 6
+  }
+ },
+ {
+  "t": 26254,
+  "event": {
+   "type": "step",
+   "label": "Claude is fact-checking the web findings",
+   "tool": "claude"
+  }
+ },
+ {
+  "t": 30237,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch"
+  }
+ },
+ {
+  "t": 30238,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebExtract"
+  }
+ },
+ {
+  "t": 30238,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebSearch found 3 sources",
+   "sources": 22
+  }
+ },
+ {
+  "t": 30238,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "WebExtract found 0 sources",
+   "sources": 22
+  }
+ },
+ {
+  "t": 30654,
+  "event": {
+   "type": "owner_profile",
+   "profile": {
+    "legalName": "DARDANI INVESTMENT GROUP LLC",
+    "people": [
+     {
+      "name": "Gjok Paloka",
+      "role": "Head officer",
+      "source": "https://www.pincusco.com/property/2265-olinville-avenue"
+     }
+    ],
+    "relatedCompanies": [],
+    "sources": [
+     "https://www.pincusco.com/property/2265-olinville-avenue",
+     "https://hellgatenyc.com/maga-landlord-bronx-tenants-freeze",
+     "https://bulwark.nyc/news/67024/tenants-of-building-with-highest-per-unit-open-violations-in-new-york-",
+     "https://whoownswhat.justfix.org/address/BRONX/2265/OLINVILLE%20AVENUE%20"
+    ],
+    "confirmed": false
+   }
+  }
+ },
+ {
+  "t": 35912,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "progress",
+   "message": "Generating"
+  }
+ },
+ {
+  "t": 40320,
+  "event": {
+   "type": "lane",
+   "lane": "dossier",
+   "status": "done",
+   "sources": 9
+  }
+ },
+ {
+  "t": 44741,
+  "event": {
+   "type": "rows",
+   "rows": [
+    {
+     "id": "web-0",
+     "kind": "web",
+     "label": "Contempt motion",
+     "value": "Tenants' lawyers announced a contempt motion against the building's owners",
+     "detail": "Per Bulwark, Nov 20, 2026: tenants with Legal Services NYC lawyers announced the motion for 11/21/2026. A court hearing on it was already scheduled. Relief sought: civil penalties, emotional damages and attorney fees.",
+     "date": "2026-11-20",
+     "sourceName": "Bulwark",
+     "url": "https://bulwark.nyc/news/67024/tenants-of-building-with-highest-per-unit-open-violations-in-new-york-",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "entity",
+     "quote": "The owners have not appeared at any hearing in the tenants' case."
+    },
+    {
+     "id": "web-1",
+     "kind": "web",
+     "label": "Tenant on Hell Gate",
+     "value": "A tenant heated water on the stove to bathe",
+     "detail": "Hell Gate reported that a tenant of the building, after it lost utilities, washed using water heated on the stove. The report is undated in the provided text and refers to the period since November 11.",
+     "sourceName": "Hell Gate",
+     "url": "https://hellgatenyc.com/maga-landlord-bronx-tenants-freeze",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "entity",
+     "quote": "he's bathed by heating a pan of water on his stove and carrying it to his bathroom in a bucket."
+    },
+    {
+     "id": "web-2",
+     "kind": "web",
+     "label": "Housing court cases",
+     "value": "OpenIgloo lists 17 housing court litigation cases for this building",
+     "detail": "Count for this building as shown by OpenIgloo; the source gives no date or period for the count.",
+     "sourceName": "OpenIgloo",
+     "url": "https://www.openigloo.com/building/nyc/2050000-2043410075/bronx-bronxdale-2265-olinville-avenue-10467",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "tenants",
+     "quote": "This building has 17 housing court litigation cases."
+    }
+   ]
+  }
+ },
+ {
+  "t": 44741,
+  "event": {
+   "type": "step",
+   "label": "Claude is fact-checking the landlord research",
+   "tool": "claude"
+  }
+ },
+ {
+  "t": 59719,
+  "event": {
+   "type": "rows",
+   "rows": [
+    {
+     "id": "web-0",
+     "kind": "web",
+     "label": "Contempt motion",
+     "value": "Tenants' lawyers announced a contempt motion against the building's owners",
+     "detail": "Per Bulwark, Nov 20, 2026: tenants with Legal Services NYC lawyers announced the motion for 11/21/2026. A court hearing on it was already scheduled. Relief sought: civil penalties, emotional damages and attorney fees.",
+     "date": "2026-11-20",
+     "sourceName": "Bulwark",
+     "url": "https://bulwark.nyc/news/67024/tenants-of-building-with-highest-per-unit-open-violations-in-new-york-",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "entity",
+     "quote": "The owners have not appeared at any hearing in the tenants' case."
+    },
+    {
+     "id": "web-1",
+     "kind": "web",
+     "label": "Tenant on Hell Gate",
+     "value": "A tenant heated water on the stove to bathe",
+     "detail": "Hell Gate reported that a tenant of the building, after it lost utilities, washed using water heated on the stove. The report is undated in the provided text and refers to the period since November 11.",
+     "sourceName": "Hell Gate",
+     "url": "https://hellgatenyc.com/maga-landlord-bronx-tenants-freeze",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "entity",
+     "quote": "he's bathed by heating a pan of water on his stove and carrying it to his bathroom in a bucket."
+    },
+    {
+     "id": "web-2",
+     "kind": "web",
+     "label": "Housing court cases",
+     "value": "OpenIgloo lists 17 housing court litigation cases for this building",
+     "detail": "Count for this building as shown by OpenIgloo; the source gives no date or period for the count.",
+     "sourceName": "OpenIgloo",
+     "url": "https://www.openigloo.com/building/nyc/2050000-2043410075/bronx-bronxdale-2265-olinville-avenue-10467",
+     "foundAt": "2026-12-14T17:36:19.860Z",
+     "lane": "tenants",
+     "quote": "This building has 17 housing court litigation cases."
+    },
+    {
+     "id": "web-3",
+     "kind": "web",
+     "label": "Hot water violations",
+     "value": "HPD issued Class C hot water violations in several apartments, Dec 8–10, 2026",
+     "detail": "Per BuildingBell's HPD data, Class C (immediately hazardous) violations under § 27-2031 for no hot water at all fixtures were issued Dec 8–10, 2026 in multiple apartments. Several were marked rent-impairing.",
+     "date": "2026-12-10",
+     "sourceName": "BuildingBell",
+     "url": "https://buildingbell.com/building/2050000/2265-olinville-avenue-bronx-10467",
+     "foundAt": "2026-12-14T17:36:34.847Z",
+     "lane": "dossier",
+     "quote": "provide hot water at all hot water fixtures in the entire apartment"
+    },
+    {
+     "id": "web-4",
+     "kind": "web",
+     "label": "Owner's record",
+     "value": "Augrented lists 846 violations and 1,065 311 complaints for Dardani Investment Group LLC (undated)",
+     "detail": "Augrented's aggregate public records for the owner entity show 846 recorded violations, 1,065 311 complaints and 2 eviction filings. It says this building has the worst record on file. The source gives no date.",
+     "sourceName": "Augrented",
+     "url": "https://augrented.com/nyc/landlord/dardani%20investment%20group%2C%20llc",
+     "foundAt": "2026-12-14T17:36:34.847Z",
+     "lane": "dossier"
+    }
+   ]
+  }
+ },
+ {
+  "t": 59719,
+  "event": {
+   "type": "done",
+   "ms": 59718
+  }
+ }
+]

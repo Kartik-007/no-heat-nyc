@@ -1,30 +1,23 @@
-import { geocode, getBuilding } from "@/lib/data";
+import { getBuilding } from "@/lib/data";
 import { BOROUGHS } from "@/lib/data/socrata";
+import { clientIp, limitFree, tooManyResponse } from "@/lib/server/limits";
 import type { Geo } from "@/lib/types";
 
-// GET /api/building?q=<address>  or  /api/building?bbl=&lat=&lng=[&label=]  -> BuildingRecord
+// GET /api/building?bbl=<10 digits>  -> BuildingRecord
+// By tax lot only: no address, label or coordinates in the URL (request logs) and none in the server log.
 export async function GET(request: Request) {
+  const rl = await limitFree(clientIp(request));
+  if (!rl.ok) return tooManyResponse(rl);
   const sp = new URL(request.url).searchParams;
+  const bbl = sp.get("bbl")?.trim();
+  if (!bbl || !/^\d{10}$/.test(bbl)) return Response.json({ error: "pass bbl=<10 digits>" }, { status: 400 });
+  if ([...sp.keys()].some((k) => k !== "bbl")) return Response.json({ error: "pass bbl=<10 digits> only" }, { status: 400 });
+  const geo: Geo = { label: `BBL ${bbl}`, lat: 0, lng: 0, bbl, borough: BOROUGHS[bbl[0]] ?? "" };
   try {
-    let geo: Geo;
-    const q = sp.get("q")?.trim();
-    const bbl = sp.get("bbl")?.trim();
-    if (q) {
-      geo = await geocode(q);
-    } else if (bbl && /^\d{10}$/.test(bbl)) {
-      geo = {
-        label: sp.get("label") ?? `BBL ${bbl}`,
-        lat: Number(sp.get("lat")) || 0,
-        lng: Number(sp.get("lng")) || 0,
-        bbl,
-        borough: BOROUGHS[bbl[0]] ?? "",
-      };
-    } else {
-      return Response.json({ error: "pass q=<address> or bbl=<10 digits>&lat=&lng=" }, { status: 400 });
-    }
-    if (!geo.bbl) return Response.json({ error: "address has no BBL" }, { status: 404 });
     return Response.json(await getBuilding(geo));
   } catch (e) {
-    return Response.json({ error: (e as Error).message }, { status: 500 });
+    // Details stay in the server log; callers get a short plain message.
+    console.error("[building route]", (e as Error).message);
+    return Response.json({ error: "City records are unavailable right now. Try again in a minute." }, { status: 503 });
   }
 }

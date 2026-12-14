@@ -12,7 +12,7 @@ export type LaneProgress = (message: string, sources?: number) => void;
 
 export type SourceDoc = { url: string; title?: string; date?: string; text: string; image?: string };
 
-export type DossierResult = { lane: "dossier"; data: Record<string, unknown> | null; sources: { title: string; url: string }[]; raw?: string };
+export type DossierResult = { lane: "dossier"; data: Record<string, unknown> | null; sources: { title: string; url: string; date?: string }[]; raw?: string };
 export type NewsResult = { lane: "news"; answer?: string; docs: SourceDoc[]; image?: { url: string; sourceUrl?: string } };
 export type TenantsResult = { lane: "tenants"; docs: SourceDoc[] };
 export type WarmResult = { lane: "warm"; place?: WarmPlace; docs: SourceDoc[] };
@@ -21,9 +21,11 @@ export type LaneResult = DossierResult | NewsResult | TenantsResult | WarmResult
 
 export type LaneContext = { address: string; owner?: string; headOfficer?: string; borough?: string };
 
+export class TimeoutError extends Error {}
+
 export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+    const t = setTimeout(() => reject(new TimeoutError(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
     p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
   });
 }
@@ -83,7 +85,8 @@ export async function laneDossier(ctx: LaneContext, progress: LaneProgress): Pro
       if (typeof delta.content === "string") content += delta.content;
       else if (delta.content && typeof delta.content === "object") contentObj = { ...(contentObj ?? {}), ...delta.content };
     }
-    if (Array.isArray(delta?.sources)) sources = delta.sources.map((s: any) => ({ title: s.title ?? s.url, url: s.url }));
+    // Each source's published date, when the research response gives one (field names vary by API version).
+    if (Array.isArray(delta?.sources)) sources = delta.sources.map((s: any) => ({ title: s.title ?? s.url, url: s.url, date: s.published_date ?? s.publishedDate ?? s.date ?? undefined }));
   };
   for await (const chunk of stream) {
     buf += chunk.toString();
@@ -165,7 +168,8 @@ export async function laneTenants(ctx: LaneContext, progress: LaneProgress): Pro
         if (d) d.text = text; else docs.push({ url: e.url, title: e.title ?? undefined, text });
       }
     } catch (e) {
-      progress(`Extract failed: ${(e as Error).message}`);
+      console.error("[lane] extract:", (e as Error).message);
+      progress("Couldn't read the full pages; using search snippets");
     }
   }
   return { lane: "tenants", docs: docs.slice(0, 5) };
@@ -191,18 +195,20 @@ export async function laneWarm(ctx: LaneContext, progress: LaneProgress, fallbac
     docs = r.results.map((x) => ({ url: x.url, text: clip(x.rawContent, 1800) }));
     progress(`${docs.length} pages`, docs.length);
   } catch (e) {
-    progress(`Crawl failed: ${(e as Error).message}`);
+    console.error("[lane] crawl:", (e as Error).message);
+    progress("Couldn't read nyc.gov right now");
   }
   const codeBlue = docs.find((d) => /code blue|warming cent|drop-in/i.test(d.text));
   let place: WarmPlace | undefined = fallback;
   if (!place && codeBlue) {
-    place = { name: "NYC DHS Code Blue / warming sites", address: ctx.borough ? `${ctx.borough}, NY` : "New York, NY", url: codeBlue.url, hours: "Open during Code Blue nights", source: "tavily" };
+    // No hours here: the crawl found a page about Code Blue / drop-in sites, not this site's hours.
+    place = { name: "NYC DHS Code Blue / drop-in information", address: ctx.borough ? `${ctx.borough}, NY` : "New York, NY", url: codeBlue.url, source: "tavily" };
   }
-  if (place && codeBlue && place.source === "dataset" && !place.hours) place = { ...place, hours: "Drop-in center; open 24/7 during Code Blue" };
   return { lane: "warm", place, docs: docs.slice(0, 4) };
 }
 
-export const LANE_TIMEOUT_MS: Record<LaneId, number> = { dossier: 55000, news: 25000, tenants: 25000, warm: 25000, entity: 30000 };
+// The dossier (Tavily /research) runs longest; its rows are a second phase, so it gets a longer limit.
+export const LANE_TIMEOUT_MS: Record<LaneId, number> = { dossier: 110000, news: 25000, tenants: 25000, warm: 25000, entity: 30000 };
 
 // ---------- Lane 5: owner identity (Tavily Entity skill recipe) ----------
 // Search the LLC with a second identifier (head officer / business address), then extract the pages
@@ -223,7 +229,8 @@ export async function laneEntity(ctx: LaneContext & { businessAddress?: string }
         if (d) d.text = clip(e.rawContent, 2500);
       }
     } catch (e) {
-      progress(`Extract failed: ${(e as Error).message}`);
+      console.error("[lane] extract:", (e as Error).message);
+      progress("Couldn't read the full pages; using search snippets");
     }
   }
   return { lane: "entity", docs: docs.slice(0, 6) };

@@ -57,6 +57,10 @@ export type Owner = {
   url?: string;
   headOfficer?: string; // added by data builder
   agent?: string; // added by data builder
+  // HPD registration contacts as filed by the owner (self-reported). type = HPD contact type, e.g. "CorporateOwner", "HeadOfficer".
+  contacts?: { type: string; name: string; title?: string }[];
+  registrationEndDate?: string; // ISO; registration lapses after this date
+  registrationUrl?: string; // NYC Open Data link to the registration contacts
 };
 
 export type PortfolioBuilding = {
@@ -82,6 +86,26 @@ export type BuildingRecord = {
   rows: ReportRow[]; // city-data rows for the report card
   hpdBuildingId?: string; // added by data builder
   hpdUrl?: string; // HPD Online building page
+  // Complaint detail (HPD heat/hot water complaints). A complaint is "not a duplicate" if any of its problem rows has HPD's duplicate flag 'N'.
+  heatComplaints30dNonDup?: number;
+  heatComplaintsSeasonNonDup?: number;
+  complaintApartments30d?: number; // distinct apartments in the 30-day complaints (building-wide entries excluded)
+  complaintBuildingWide30d?: boolean; // some 30-day complaints were filed for the whole building ("BLDG")
+  complaintApartmentsSeason?: number;
+  complaintBuildingWideSeason?: boolean;
+  // Open violation split. openHeatViolations = heat (§27-2029 "provide adequate heat") + hot water (§27-2031 "provide hot water").
+  openHeatOnlyViolations?: number;
+  openHotWaterViolations?: number;
+  openHeatViolationsClassC?: number; // class C among openHeatViolations
+  otherHeatingViolations?: number; // other open heating/hot water code violations (boiler access, notices, heat sensors, fixture hot water)
+  nycha?: boolean; // a building on this lot is NYCHA public housing (HPD Buildings dataset)
+  units?: number; // legal class A apartments on the lot (HPD Buildings dataset)
+  lotBuildings?: number; // number of HPD buildings on the lot
+  // City data sections that could not be fetched. Unavailable is not zero.
+  unavailable?: ("complaints" | "violations" | "litigations" | "registration" | "buildings")[];
+  portfolioCapped?: boolean; // the same-owner lookup stopped at its limit, so portfolio is "at least" this many
+  portfolioUnavailable?: boolean; // the same-owner lookup failed (not zero)
+  registrationNone?: boolean; // the registration lookup worked and found no HPD registration for this lot
 };
 
 // Owner identity resolved with the Tavily Entity skill recipe (two identifiers must agree).
@@ -112,6 +136,8 @@ export type ActionPack = {
   demandLetter: string;
   escalation: { step: string; who: string; how: string; url?: string }[];
   warmPlace?: WarmPlace;
+  template?: boolean; // built-in template pack (no AI), used when the AI is capped or fails
+  notice?: string; // short notice shown above the pack, e.g. "Showing the standard action pack."
 };
 
 // POST /api/agent streams these as SSE: `data: <json>\n\n`
@@ -121,18 +147,19 @@ export type AgentEvent =
   | { type: "weather"; weather: Weather }
   | { type: "verdict"; verdict: HeatVerdict; explanation?: string }
   | { type: "building"; building: BuildingRecord }
-  | { type: "lane"; lane: LaneId; status: "start" | "progress" | "done" | "error"; message?: string; sources?: number }
-  | { type: "rows"; rows: ReportRow[] } // fact-checked web rows
+  | { type: "lane"; lane: LaneId; status: "start" | "progress" | "done" | "error"; message?: string; sources?: number; foundAt?: string } // foundAt: when cached results were found
+  | { type: "rows"; rows: ReportRow[]; notice?: string } // fact-checked web rows; notice e.g. when live web research is paused
   | { type: "image"; url: string; sourceUrl?: string }
   | { type: "warm_place"; place: WarmPlace }
   | { type: "owner_profile"; profile: OwnerProfile }
   | { type: "action_pack"; pack: ActionPack }
   | { type: "done"; ms: number }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string; scope?: "web" }; // scope "web": a web fact-check failed; shown in the web section
 
 export type AgentRequest = {
   address: string;
   unit?: string;
   language?: string; // default "English"
   indoorF?: number;
+  bbl?: string; // the tax lot of the chooser candidate the person picked (must be among the server's candidates)
 };

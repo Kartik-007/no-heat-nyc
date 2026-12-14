@@ -47,3 +47,7 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 @keyframes nh-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
 
 .mapboxgl-ctrl-attrib, .maplibregl-ctrl-attrib { opacity: .5; }
+/* keep the map attribution clear of the results panel on desktop */
+@media (min-width: 1024px) {
+  .nh-results .maplibregl-ctrl-bottom-right, .nh-results .mapboxgl-ctrl-bottom-right { right: 460px; }
+}
