@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Complaint, Geo, PortfolioBuilding } from "@/lib/types";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -15,7 +15,24 @@ type Props = {
 };
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
-const START = { center: [-73.985, 40.79] as [number, number], zoom: 11.1, pitch: 55, bearing: -20 };
+// Opening view, by viewport. Desktop keeps the original view. On phones and tablets the headline covers the lower
+// part of the map, so the five boroughs are framed in the part above it: a bottom padding moves the map's visual
+// center up, and a lower zoom and tilt keep the whole city in view.
+const START_DESKTOP = { center: [-73.985, 40.79] as [number, number], zoom: 11.1, pitch: 55, bearing: -20, padding: { top: 0, bottom: 0, left: 0, right: 0 } };
+// The view without padding (the map constructors don't take padding; it is set right after).
+function startCamera(h = 0) {
+  const { padding: _padding, ...v } = startView(h);
+  void _padding;
+  return v;
+}
+function startView(h = 0) {
+  if (typeof window === "undefined") return START_DESKTOP;
+  const w = window.innerWidth;
+  if (w >= 1024) return START_DESKTOP;
+  const pad = { top: 0, bottom: Math.round(h * 0.42), left: 0, right: 0 };
+  const zoom = w >= 640 ? 9.9 : w < 360 ? 8.75 : 9.0;
+  return { center: [-73.93, 40.69] as [number, number], zoom, pitch: w >= 640 ? 40 : 25, bearing: -12, padding: pad };
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyMap = any;
@@ -65,6 +82,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
   const readyRef = useRef(false);
   const markerRef = useRef<AnyMap>(null);
   const pending = useRef<(() => void)[]>([]);
+  const [loading, setLoading] = useState(true);
   const unavailableRef = useRef(onUnavailable);
   useEffect(() => {
     unavailableRef.current = onUnavailable;
@@ -93,7 +111,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
           container: el.current,
           style: "mapbox://styles/mapbox/standard",
           config: { basemap: { lightPreset: "night", showPointOfInterestLabels: false, showTransitLabels: false } },
-          ...START,
+          ...startCamera(el.current.clientHeight),
           antialias: true,
           attributionControl: false,
         });
@@ -111,72 +129,81 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
         map = new maplibregl.Map({
           container: el.current,
           style: "https://tiles.openfreemap.org/styles/liberty",
-          ...START,
+          ...startCamera(el.current.clientHeight),
           attributionControl: false,
         });
         map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
       }
       mapRef.current = map;
-      setTimeout(() => el.current && (el.current.style.opacity = "1"), 3500);
+      map.setPadding?.(startView(el.current?.clientHeight ?? 0).padding);
+      setTimeout(() => {
+        if (el.current) el.current.style.opacity = "1";
+        if (!cancelled) setLoading(false);
+      }, 3500);
       map.once("style.load", () => {
+        performance.mark?.("nh-map-style");
         if (!TOKEN) darkenLiberty(map);
         if (el.current) el.current.style.opacity = "1";
+        if (!cancelled) setLoading(false);
+        addLayers();
       });
+      // Dots are added as soon as the style is in (not after every tile has loaded), so they show with the first frame.
+      const addLayers = () => {
+          const slot = TOKEN ? { slot: "top" } : {};
+          map.addSource("citywide", { type: "geojson", data: fc([]) });
+          map.addSource("nearby", { type: "geojson", data: fc([]) });
+          map.addSource("portfolio", { type: "geojson", data: fc([]) });
+          map.addLayer({
+            id: "citywide-glow", type: "circle", source: "citywide", ...slot,
+            paint: {
+              "circle-color": "#ff4a3d",
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 14, 12, 17, 18],
+              "circle-blur": 1,
+              "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.35, 15, 0.15],
+              ...E,
+            },
+          });
+          map.addLayer({
+            id: "citywide-dot", type: "circle", source: "citywide", ...slot,
+            paint: {
+              "circle-color": "#ff6b5e",
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.4, 14, 3, 17, 5],
+              "circle-opacity": 0.85,
+              ...E,
+            },
+          });
+          map.addLayer({
+            id: "nearby-glow", type: "circle", source: "nearby", ...slot,
+            paint: { "circle-color": "#ff4a3d", "circle-radius": 22, "circle-blur": 1, "circle-opacity": 0.5, ...E },
+          });
+          map.addLayer({
+            id: "nearby-dot", type: "circle", source: "nearby", ...slot,
+            paint: {
+              "circle-color": "#ff4a3d", "circle-radius": 5, "circle-stroke-color": "#ffd2cc",
+              "circle-stroke-width": 1, "circle-opacity": 0.95, ...E,
+            },
+          });
+          map.addLayer({
+            id: "portfolio-glow", type: "circle", source: "portfolio", ...slot,
+            paint: { "circle-color": "#ffb020", "circle-radius": 30, "circle-blur": 1, "circle-opacity": 0.55, ...E },
+          });
+          map.addLayer({
+            id: "portfolio-dot", type: "circle", source: "portfolio", ...slot,
+            paint: {
+              "circle-color": "#ffb020", "circle-radius": 7, "circle-stroke-color": "#fff",
+              "circle-stroke-width": 2, ...E,
+            },
+          });
+          readyRef.current = true;
+          const q = pending.current;
+          pending.current = [];
+          q.forEach((f) => f());
+      };
       map.on("load", () => {
+        performance.mark?.("nh-map-load");
         if (!TOKEN) darkenLiberty(map);
         // Start the compact attribution collapsed (the "i" button still opens it) so it never covers copy.
         el.current?.querySelectorAll(".maplibregl-compact-show, .mapboxgl-compact-show").forEach((n) => n.classList.remove("maplibregl-compact-show", "mapboxgl-compact-show"));
-        const slot = TOKEN ? { slot: "top" } : {};
-        map.addSource("citywide", { type: "geojson", data: fc([]) });
-        map.addSource("nearby", { type: "geojson", data: fc([]) });
-        map.addSource("portfolio", { type: "geojson", data: fc([]) });
-        map.addLayer({
-          id: "citywide-glow", type: "circle", source: "citywide", ...slot,
-          paint: {
-            "circle-color": "#ff4a3d",
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 14, 12, 17, 18],
-            "circle-blur": 1,
-            "circle-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.35, 15, 0.15],
-            ...E,
-          },
-        });
-        map.addLayer({
-          id: "citywide-dot", type: "circle", source: "citywide", ...slot,
-          paint: {
-            "circle-color": "#ff6b5e",
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.4, 14, 3, 17, 5],
-            "circle-opacity": 0.85,
-            ...E,
-          },
-        });
-        map.addLayer({
-          id: "nearby-glow", type: "circle", source: "nearby", ...slot,
-          paint: { "circle-color": "#ff4a3d", "circle-radius": 22, "circle-blur": 1, "circle-opacity": 0.5, ...E },
-        });
-        map.addLayer({
-          id: "nearby-dot", type: "circle", source: "nearby", ...slot,
-          paint: {
-            "circle-color": "#ff4a3d", "circle-radius": 5, "circle-stroke-color": "#ffd2cc",
-            "circle-stroke-width": 1, "circle-opacity": 0.95, ...E,
-          },
-        });
-        map.addLayer({
-          id: "portfolio-glow", type: "circle", source: "portfolio", ...slot,
-          paint: { "circle-color": "#ffb020", "circle-radius": 30, "circle-blur": 1, "circle-opacity": 0.55, ...E },
-        });
-        map.addLayer({
-          id: "portfolio-dot", type: "circle", source: "portfolio", ...slot,
-          paint: {
-            "circle-color": "#ffb020", "circle-radius": 7, "circle-stroke-color": "#fff",
-            "circle-stroke-width": 2, ...E,
-          },
-        });
-        // Strip default CSS-ish noise in non-mapbox fallback.
-        if (el.current) el.current.style.opacity = "1";
-        readyRef.current = true;
-        const q = pending.current;
-        pending.current = [];
-        q.forEach((f) => f());
       });
     })();
     return () => {
@@ -192,6 +219,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     if (!citywide) return;
     whenReady(() => {
       mapRef.current.getSource("citywide")?.setData(fc(citywide.map(([lng, lat]) => pt(lng, lat))));
+      if (citywide.length) performance.mark?.("nh-dots");
     });
   }, [citywide]);
 
@@ -224,7 +252,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     if (!target) {
       markerRef.current?.remove();
       markerRef.current = null;
-      whenReady(() => mapRef.current.flyTo({ ...START, duration: 2500, essential: true }));
+      whenReady(() => mapRef.current.flyTo({ ...startView(el.current?.clientHeight ?? 0), duration: 2500, essential: true }));
       return;
     }
     whenReady(() => {
@@ -251,5 +279,14 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     });
   }, [target]);
 
-  return <div ref={el} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, transition: "opacity .8s ease" }} />;
+  return (
+    <>
+      <div ref={el} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, transition: "opacity .8s ease" }} />
+      {loading && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center lg:top-1/3">
+          <span className="animate-pulse text-[13px] text-[var(--mute)]">Loading the map…</span>
+        </div>
+      )}
+    </>
+  );
 }
