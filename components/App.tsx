@@ -8,7 +8,8 @@ import { HttpError, geocodeAddress, loadJSON, postNearby, recordingStart, replay
 import { LANGUAGES } from "@/lib/languages";
 import type { Candidate } from "@/lib/data/geomatch";
 import Panel from "./Panel";
-import AboutLink from "./About";
+import AboutLink, { AboutSheet, openAbout } from "./About";
+import MapKey from "./MapKey";
 import { displayAddress } from "@/lib/address";
 
 const Map = dynamic(() => import("./Map"), { ssr: false });
@@ -23,7 +24,7 @@ export default function App() {
   const [indoor, setIndoor] = useState("");
   const [citywide, setCitywide] = useState<[number, number][] | null>(null);
   const [cityCount, setCityCount] = useState<number | null>(null);
-  const [cityMeta, setCityMeta] = useState<{ count: number; windowDays: number; asOf: string } | null>(null);
+  const [cityMeta, setCityMeta] = useState<{ count: number; windowDays: number; asOf: string; dataUpdatedAt?: string } | null>(null);
   const [nearby, setNearby] = useState<Complaint[]>([]);
   const [nearbyDown, setNearbyDown] = useState(false); // live run: the nearby complaints couldn't be loaded
   const [demo, setDemo] = useState(false);
@@ -47,15 +48,32 @@ export default function App() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setDemo(q.get("demo") === "1");
-    loadJSON<{ count?: number; windowDays?: number; asOf?: string }>("/data/citywide-meta.json").then((m) => {
+    // Citywide dots: the committed file is drawn at once (it is a static file, so it arrives fast), then replaced by the
+    // fresh copy from /api/citywide, which is refreshed every few hours. The counter waits for the fresh copy, and uses
+    // the committed meta file only if the route fails.
+    type CityMeta = { count?: number; windowDays?: number; asOf?: string; dataUpdatedAt?: string };
+    const applyMeta = (m: CityMeta | null) => {
       if (m && typeof m.count === "number" && typeof m.windowDays === "number" && m.asOf && !Number.isNaN(Date.parse(m.asOf)))
-        setCityMeta({ count: m.count, windowDays: m.windowDays, asOf: m.asOf });
-    });
-    loadJSON<[number, number][]>("/data/citywide.json").then((pts) => {
+        setCityMeta({ count: m.count, windowDays: m.windowDays, asOf: m.asOf, dataUpdatedAt: m.dataUpdatedAt && !Number.isNaN(Date.parse(m.dataUpdatedAt)) ? m.dataUpdatedAt : undefined });
+    };
+    let fresh = false;
+    const applyPoints = (pts: [number, number][] | null | undefined) => {
       if (pts?.length) {
         setCitywide(pts);
         setCityCount(pts.length);
-      } else setCitywide([]);
+      } else setCitywide((cur) => cur ?? []);
+    };
+    loadJSON<[number, number][]>("/data/citywide.json").then((pts) => {
+      if (!fresh && pts?.length) applyPoints(pts);
+    });
+    loadJSON<CityMeta & { points?: [number, number][] }>("/api/citywide").then((c) => {
+      if (c && Array.isArray(c.points) && c.points.length) {
+        fresh = true;
+        applyMeta(c);
+        applyPoints(c.points);
+        return;
+      }
+      loadJSON<CityMeta>("/data/citywide-meta.json").then(applyMeta);
     });
     heroLoad.current = loadJSON<Recorded>("/data/hero-events.json").then((ev) => {
       heroRef.current = ev?.length ? ev : null;
@@ -205,7 +223,7 @@ export default function App() {
           <button
             type="button"
             onDoubleClick={() => start(true)}
-            className="font-display mr-2 cursor-default select-none text-[24px] leading-none"
+            className="font-display mr-1 cursor-default select-none max-lg:order-[-2] text-[21px] leading-none min-[360px]:mr-2 min-[360px]:text-[24px]"
             title=""
           >
             No Heat <span className="text-[var(--red)]">NYC</span>
@@ -271,6 +289,15 @@ export default function App() {
               {s.running || lookup.state === "checking" ? "Checking…" : "Am I owed heat?"}
             </button>
           </div>
+          {/* After the form fields in the document (and in tab order); on a phone it is drawn next to the wordmark. */}
+          <button
+            type="button"
+            onClick={() => openAbout()}
+            className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-2.5 text-[13px] min-[360px]:px-3 text-[var(--ice)] hover:border-[#3a5272] max-lg:order-[-1] lg:ml-0 lg:min-h-10"
+          >
+            <span aria-hidden="true" className="hidden h-4 w-4 items-center justify-center rounded-full border border-current text-[10px] font-bold leading-none min-[360px]:flex">?</span>
+            How this works
+          </button>
           {needAddress && (
             <p id="need-address" role="alert" className="nh-in w-full text-[14px] font-semibold text-[#ffb3ab] lg:-mt-1">
               Enter your NYC address
@@ -328,6 +355,16 @@ export default function App() {
       >
         <Map citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,#0b1320cc_100%)]" />
+        {!mapDown && (
+          <MapKey
+            started={started}
+            citywide={!nearbyDown && !!citywide?.length}
+            nearby={started && !!s.geo && !nearbyDown ? nearby.length : 0}
+            nearbyDown={started && !!s.geo && nearbyDown}
+            portfolio={started ? (s.building?.portfolio ?? []).filter((p) => p.lat != null && p.lng != null).length : 0}
+          />
+        )}
+
 
         {/* citywide counter / intro */}
         {!started && (
@@ -346,16 +383,24 @@ export default function App() {
                 </span>
                 {cityMeta ? (
                   <span>
-                    <b className="font-display text-[var(--red)]">{cityMeta.count.toLocaleString()}</b> heat complaints to 311 in the {cityMeta.windowDays} days to{" "}
+                    <b className="font-display text-[var(--red)]">{cityMeta.count.toLocaleString()}</b> heat or hot water complaints to 311 in the {cityMeta.windowDays} days to{" "}
                     {new Date(cityMeta.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
+                    {cityMeta.dataUpdatedAt && (
+                      <span className="text-[13px] text-[var(--mute)]">
+                        {" "}· city data updated{" "}
+                        {new Date(cityMeta.dataUpdatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
+                      </span>
+                    )}
                   </span>
                 ) : (
                   <span>
-                    <b className="font-display text-[var(--red)]">{cityCount!.toLocaleString()}</b> recent heat complaints to 311
+                    <b className="font-display text-[var(--red)]">{cityCount!.toLocaleString()}</b> recent heat or hot water complaints to 311
                   </span>
                 )}
               </div>
             )}
+            {/* On a phone the landing key sits here, under the counter, instead of over the map behind the headline. */}
+            {!mapDown && !nearbyDown && !!citywide?.length && <MapKey inline started={false} citywide nearby={0} nearbyDown={false} portfolio={0} />}
             <div className="mt-1 lg:mt-3">
               <AboutLink />
             </div>
@@ -366,22 +411,11 @@ export default function App() {
       {/* side panel */}
       {started && (
         <aside className="nh-scroll relative z-10 px-4 pb-6 pt-4 lg:absolute lg:bottom-4 lg:right-4 lg:top-[84px] lg:w-[440px] lg:overflow-y-auto lg:px-0 lg:pb-0 lg:pt-0">
-          {/* The map legend is desktop-only; on a phone this line says the same when nearby complaints failed. */}
-          {s.geo && nearbyDown && (
-            <div className="mb-3 rounded-xl bg-[#0b1320d9] px-4 py-2.5 text-[13px] text-[var(--mute)] lg:hidden">Nearby heat complaints couldn&apos;t be loaded</div>
-          )}
           <Panel s={s} unit={runUnit} demo={replaying} recordedAt={recordedAt} />
         </aside>
       )}
 
-      {started && s.geo && (
-        <div className="nh-in absolute bottom-6 left-6 z-10 hidden items-center gap-3 rounded-xl bg-[#0b1320d9] px-4 py-2.5 text-[13px] backdrop-blur lg:flex">
-          <span className="flex items-center gap-1.5">{!nearbyDown && <i className="inline-block h-2.5 w-2.5 rounded-full bg-[var(--red)]" />} {nearbyDown ? "Nearby heat complaints couldn't be loaded" : `Heat complaints nearby, 7 days (${nearby.length})`}</span>
-          {!!s.building?.portfolio?.length && (
-            <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded-full bg-[#ffb020]" /> Same owner</span>
-          )}
-        </div>
-      )}
+      <AboutSheet />
     </div>
   );
 }
