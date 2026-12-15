@@ -68,7 +68,8 @@ export type PortfolioBuilding = {
   address: string;
   lat?: number;
   lng?: number;
-  heatComplaints30d: number;
+  heatComplaints30d: number; // distinct heat / hot water complaints in 30 days, including ones HPD flagged as duplicates
+  heatComplaints30dNonDup?: number; // of those, not flagged as duplicates (any problem row flagged "N"); missing in older records
 };
 
 export type BuildingRecord = {
@@ -106,6 +107,7 @@ export type BuildingRecord = {
   portfolioCapped?: boolean; // the same-owner lookup stopped at its limit, so portfolio is "at least" this many
   portfolioUnavailable?: boolean; // the same-owner lookup failed (not zero)
   registrationNone?: boolean; // the registration lookup worked and found no HPD registration for this lot
+  dataUpdatedAt?: Record<string, string>; // NYC Open Data dataset id -> when that dataset was last updated (ISO); absent ids couldn't be read
 };
 
 // Owner identity resolved with the Tavily Entity skill recipe (two identifiers must agree).
