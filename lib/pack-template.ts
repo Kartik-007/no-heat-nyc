@@ -5,6 +5,7 @@
 import type { ActionPack, BuildingRecord, HeatVerdict, WarmPlace } from "./types";
 import { displayAddress } from "./address";
 import { complaintSource } from "./complaint-source";
+import { complaintSentence, leadCount } from "./complaint-count";
 
 export const NYCHA_CCC_URL = "https://www.nyc.gov/site/nycha/residents/customer-contact-center.page";
 
@@ -65,11 +66,12 @@ export function buildTemplatePack(a: {
 
   const facts: string[] = [];
   if (b && !nycha) {
-    if (!down.has("complaints") && b.heatComplaints30d > 0)
-      facts.push(`${plural(b.heatComplaints30d, "heat or hot water complaint", "heat or hot water complaints")} to HPD in the last 30 days${b.heatComplaints30dNonDup != null ? ` (${b.heatComplaints30dNonDup} not flagged as duplicates by HPD)` : ""}${complaintSource(b.complaintApartments30d, b.complaintBuildingWide30d) ? `, ${complaintSource(b.complaintApartments30d, b.complaintBuildingWide30d)}` : ""}`);
+    // Lead with the count HPD did not flag as duplicates (lib/complaint-count.ts); only a count above zero is cited.
+    if (!down.has("complaints") && leadCount(b.heatComplaints30d, b.heatComplaints30dNonDup) > 0)
+      facts.push(complaintSentence(b.heatComplaints30d, b.heatComplaints30dNonDup, "in the last 30 days", complaintSource(b.complaintApartments30d, b.complaintBuildingWide30d)));
     if (!down.has("violations") && b.openHeatViolations > 0) facts.push(`${plural(b.openHeatViolations, "open violation", "open violations")} for failing to supply heat or hot water`);
   }
-  const record = facts.length ? ` City records for this building show ${facts.join(" and ")}${b?.lotBuildings && b.lotBuildings > 1 ? " (all buildings on the tax lot)" : ""}.` : "";
+  const record = facts.length ? ` City records for this building show ${facts.join(", and ")}${b?.lotBuildings && b.lotBuildings > 1 ? " (all buildings on the tax lot)" : ""}.` : "";
 
   const text311 = nycha
     ? `There is no heat or not enough heat in my apartment at ${addr}${apt}.${reading} ${law} Please create a heat service ticket, send someone to fix it, and give me a ticket number.`

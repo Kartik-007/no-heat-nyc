@@ -1,4 +1,5 @@
 import type { ActionPack } from "@/lib/types";
+import { leadWithNonDup } from "@/lib/complaint-count";
 
 const LOCALE: Record<string, string> = {
   English: "en-US",
@@ -26,7 +27,8 @@ const DATE_TAG = /\[(?:Date|Today's date|Fecha|Date du jour)\]/gi;
 
 /** Fill or drop the placeholders a model (or an older recording) left in a text. */
 export function cleanPackText(text: string, unit: string, language = "English"): string {
-  let t = text.replace(DATE_TAG, todayNY(language));
+  // Older recordings led with the total including duplicates: rewritten to the current wording (whole pattern only).
+  let t = leadWithNonDup(text).replace(DATE_TAG, todayNY(language));
   if (unit) {
     t = t.replace(new RegExp(APT_TAG, "gi"), unit);
   } else {
