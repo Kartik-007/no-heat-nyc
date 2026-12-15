@@ -38,6 +38,7 @@
 // Dropped names are never logged; callers log counts only.
 import type { ReportRow } from "../types";
 import { parseName, sameName } from "../names";
+import { safeDecode } from "../url";
 
 export type DeclaredPerson = { name?: string; role?: string };
 
@@ -149,6 +150,14 @@ const NOT_A_NAME = new Set(
     .split(/\s+/)
     .filter(Boolean),
 );
+// Read ONLY for a link path, never for visible text: contractions and verbs that follow a role word in Title Case
+// headline slugs ("Landlord_Wont_Fix_Boiler", "Landlord-Says-Heat-Is-Fixed"). In text they can be names ("super Will",
+// "Ms. Still"), so the text guard keeps treating them as names. Not used after an honorific ("Mr-Will-Haldane").
+const SLUG_NOT_A_NAME = new Set(
+  `wont cant dont doesnt didnt isnt wasnt arent werent wouldnt couldnt shouldnt hasnt havent wants needs gets says will still finally again`
+    .split(/\s+/)
+    .filter(Boolean),
+);
 // Nouns and adjectives that follow a role word in headings and labels ("Tenant Reviews", "Manager Response").
 const HEADING_WORDS = new Set(
   `review reviews report reports complaint complaints response responses comment comments unresponsive update updates rally rallies
@@ -257,13 +266,14 @@ function startsAllowedFullName(words: string[], allowedPeople: string[], afterHo
 const HEADING_SUFFIX = /(tion|sion)$/;
 const SUFFIX_SURNAMES = new Set(["mission", "passion", "mansion", "creation", "station"]);
 
-function notAPerson(text: string, wordAt: number, word: string, allowedPeople: string[], allowedOrgs: string[], afterHonorific = false): boolean {
+function notAPerson(text: string, wordAt: number, word: string, allowedPeople: string[], allowedOrgs: string[], afterHonorific = false, slug = false): boolean {
   if (!CAPITALISED.test(word)) return true;
   const w = bare(word);
   const stem = w.length > 7 && w.endsWith("s") ? w.slice(0, -1) : w; // "Violations" -> "violation"
   // Right after an honorific a heading or place word is a surname ("Ms. Fine", "Mr. Post", "Ms. Hall"): those
   // exemptions apply only to words after a role word, or when a street or institution word follows (below).
   if (NOT_A_NAME.has(w)) return true;
+  if (slug && !afterHonorific && SLUG_NOT_A_NAME.has(w)) return true;
   if (!afterHonorific && (HEADING_WORDS.has(w) || (stem.length > 6 && HEADING_SUFFIX.test(stem) && !SUFFIX_SURNAMES.has(stem)))) return true;
   const next = wordsAfter(text, wordAt, 6);
   if (startsAllowedFullName(next, allowedPeople, afterHonorific)) return true;
@@ -284,7 +294,7 @@ function notAPerson(text: string, wordAt: number, word: string, allowedPeople: s
 }
 
 /** Words the backstop treats as personal names in `text` (see the header). Empty if none. */
-export function backstopNames(text: string | undefined, allowedPeople: string[], allowedOrgs: string[] = []): string[] {
+export function backstopNames(text: string | undefined, allowedPeople: string[], allowedOrgs: string[] = [], slug = false): string[] {
   if (!text) return [];
   const out: string[] = [];
   for (const m of text.matchAll(HONORIFIC)) {
@@ -303,7 +313,7 @@ export function backstopNames(text: string | undefined, allowedPeople: string[],
     const [, , full, initial, w] = m;
     if (initial && !CAPITALISED.test(initial)) continue;
     const at = m.index! + m[0].length - full.length;
-    if (!notAPerson(text, at, w, allowedPeople, allowedOrgs)) out.push(full);
+    if (!notAPerson(text, at, w, allowedPeople, allowedOrgs, false, slug)) out.push(full);
   }
   return [...new Set(out)];
 }
@@ -319,6 +329,130 @@ function mentions(text: string | undefined, name: string): boolean {
   return parseName(name).tokens.filter((x) => x.length >= 2).some((tok) => new RegExp(`(^|[^a-z0-9])${tok.replace(/[-]/g, "\\-")}($|[^a-z0-9])`).test(t.replace(/['’]/g, "")));
 }
 
+// ---- Link addresses ----
+// A web row links to a page; its address can carry a person's name ("/people/jane-q-doe-4821", "/in/jane-doe"). The
+// declaration and the backstop above read text, so the path is checked here: the declared names are looked for in it
+// (via guardRows), and a path segment that is shaped like a name is checked against the same allowed people.
+
+// Ordinary words seen in link addresses. A segment with any of these (or an organisation, place, heading or company
+// word from the lists above) is not read as a name.
+const SLUG_WORDS = new Set(
+  `about us contact news article articles story stories blog post posts page pages index home search results tag tags topic topics
+  category categories archive archives year month day html htm php aspx amp print share local metro nyc ny new york bronx brooklyn
+  queens manhattan staten island city state tenant tenants landlord landlords owner owners building buildings property properties
+  apartment apartments rent rental rentals lease housing heat hot water boiler no lack outage complaints complaint violation violations
+  lawsuit lawsuits court courts case cases judge ruling order orders sues sued suing files filed filing fine fined fines settlement
+  report reports review reviews rating ratings profile profiles listing listings details detail info data record records lookup
+  street st avenue ave road rd place pl boulevard blvd drive parkway east west north south upper lower
+  hpd dob nycha dhcr ag attorney general office mayor council department agency public advocate press release releases statement
+  llc inc corp co lp company management mgmt realty holdings group partners associates trust capital ventures equities
+  tenant-union union association coalition rights repairs repair emergency winter cold freezing families family residents
+  the and of in on at for to from by with a an is are was were be its it this that what how why who when where
+  2019 2020 2021 2022 2023 2024 2025 2026 2027`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+// Path segments under which a page is about one person: people pages, contact and profile pages, owner and landlord
+// pages, author pages, people-search and obituary sites ("/people/...", "/in/..." on LinkedIn, "/contact/nyc/<id>/...").
+const PERSON_PATH = /^(?:people|person|persons|people-search|realestateagents|directory|name|names|find|profile|profiles|contact|contacts|officer|officers|principal|principals|owner|owners|landlord|landlords|author|authors|by|in|staff|team|agent|agents|realtor|realtors|broker|brokers|obituaries|obituary|user|users|member|members|directors?|executives?)$/i;
+// Sites whose first path segment is a person's handle.
+const SOCIAL_HOST = /(?:^|\.)(?:instagram\.com|facebook\.com|x\.com|twitter\.com|tiktok\.com|threads\.net)$/i;
+// People-search and profile sites: every name-shaped segment there is about a person.
+const PEOPLE_HOST = /(?:^|\.)(?:spokeo\.com|whitepages\.com|peoplefinders\.com|mylife\.com|peoplelooker\.com|radaris\.com|intelius\.com|truepeoplesearch\.com|fastpeoplesearch\.com|beenverified\.com|thatsthem\.com)$/i;
+// Hyphenated NYC neighbourhood names, kept when a slug is written in capitals ("Bedford-Stuyvesant").
+const NEIGHBOURHOODS = new Set(
+  `bedford-stuyvesant port-richmond hunts-point mott-haven port-morris throggs-neck spuyten-duyvil van-cortlandt co-op-city marble-hill
+  castle-hill clason-point morris-park morris-heights kingsbridge-heights fordham-manor university-heights mount-hope mount-eden
+  pelham-bay pelham-parkway city-island bedford-park crotona-park claremont-village concourse-village west-farms westchester-square
+  edgewater-park country-club east-harlem stuyvesant-town gramercy-park tudor-city battery-park-city two-bridges lower-east-side
+  east-village west-village greenwich-village little-italy kips-bay turtle-bay sutton-place roosevelt-island murray-hill lenox-hill
+  morningside-heights washington-heights hamilton-heights prospect-heights prospect-lefferts-gardens windsor-terrace borough-park
+  bath-beach vinegar-hill clinton-hill east-new-york ocean-hill cypress-hills city-line starrett-city gerritsen-beach manhattan-beach
+  ditmas-park prospect-park-south fort-greene cobble-hill carroll-gardens boerum-hill park-slope sunset-park bay-ridge dyker-heights
+  red-hook coney-island brighton-beach sheepshead-bay mill-basin marine-park east-flatbush crown-heights ozone-park south-ozone-park
+  richmond-hill jackson-heights forest-hills kew-gardens long-island-city far-rockaway howard-beach college-point middle-village
+  rego-park fresh-meadows little-neck queens-village cambria-heights springfield-gardens rockaway-park breezy-point belle-harbor
+  broad-channel st-albans port-ivory mariners-harbor todt-hill great-kills st-george west-brighton new-brighton`
+    .split(/\s+/)
+    .filter(Boolean),
+);
+// Words a people-search or obituary page adds after the name ("jane-doe_bronx-ny", "jane-doe-obituary").
+const NAME_TAIL = new Set(["obituary", "obit", "ny", "nyc", "bronx", "brooklyn", "queens", "manhattan", "staten", "island", "new", "york", "us", "usa"]);
+
+/**
+ * Path segments of a link that read as a person's name (title-cased, "Jane Q Doe"). Empty if none. A segment is judged
+ * only when it sits under a person page (PERSON_PATH, or a social site's handle) or is written like a name in capitals
+ * ("Jane-Doe"); a lower-case headline, neighbourhood or publication slug elsewhere ("hunts-point", "hell-gate") is not.
+ * File extensions, ids and one-word segments are never read as names.
+ */
+export function slugNames(url: string | undefined): string[] {
+  if (!url) return [];
+  let u: URL;
+  try { u = new URL(url); } catch { return []; }
+  const segs = u.pathname.split("/").map(safeDecode).filter(Boolean);
+  const social = SOCIAL_HOST.test(u.hostname);
+  const people = PEOPLE_HOST.test(u.hostname);
+  const out: string[] = [];
+  // Radaris-style pages split the name over segments ("/p/Jane/Doe/"): read the run of one-word segments as one.
+  if (people) {
+    const words = segs.filter((x) => /^\p{L}+$/u.test(x) && !PERSON_PATH.test(x) && x !== "p");
+    if (words.length >= 2 && words.length <= 4 && segs.every((x) => /^\p{L}+$/u.test(x) || PERSON_PATH.test(x) || /^[\p{L}]+-[A-Z]{2}$/u.test(x))) segs.push(words.join("-"));
+  }
+  segs.forEach((seg, i) => {
+    // A handle ("@jane.doe", or the first segment on a social site) is about a person, whatever the host.
+    const handle = seg.startsWith("@") || (social && i === 0);
+    const base = seg.replace(/^@/, "");
+    const raw = handle ? base : base.replace(/\.[a-z0-9]{1,5}$/i, ""); // .html, .shtml, .page, .pdf
+    if (/^\d/.test(raw)) return; // an address or an id ("2265-olinville-ave")
+    if (/^[a-z0-9]{4}-[a-z0-9]{4}$/i.test(raw) && /\d/.test(raw)) return; // an Open Data id ("59kj-x8nc")
+    const inPersonPage = people || segs.slice(0, i).some((x) => PERSON_PATH.test(x));
+    // A handle or person-page segment written in CamelCase ("JaneDoe") is split into its words.
+    const camel = (w: string) => (/^(?:\p{Lu}\p{Ll}+){2,}\p{Lu}*$/u.test(w) ? w.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2") : w);
+    const parts = raw.split(/[-_.+\s]+/).flatMap((w) => (handle || inPersonPage ? camel(w).split(" ") : [w])).filter(Boolean);
+    while (parts.length && /\d/.test(parts[parts.length - 1])) parts.pop(); // "jane-doe-4821", "jane-doe-a1b2c3"
+    if (parts.some((t) => /[^\p{L}'’]/u.test(t))) return;
+    const underPerson = handle || inPersonPage;
+    // Written like a name: every word capitalised, the rest lower case, single capital initials allowed between
+    // ("Jane-Doe", "Jane-Q-Doe"), on a path with no person page. A neighbourhood ("Bedford-Stuyvesant") is not one.
+    const capsName =
+      (parts.length === 2 || (parts.length === 3 && /^\p{Lu}$/u.test(parts[1]))) && // "Jane-Doe", "Jane-Q-Doe"; not a Title Case headline
+      /^\p{Lu}\p{Ll}+$/u.test(parts[0]) && /^\p{Lu}\p{Ll}+$/u.test(parts[parts.length - 1]) &&
+      parts.every((t) => /^\p{Lu}\p{Ll}*$/u.test(t)) &&
+      !NEIGHBOURHOODS.has(parts.join("-").toLowerCase()) &&
+      !parts.some((t) => PLACE_WORDS.has(t.toLowerCase()));
+    if (!underPerson && !capsName) return;
+    const toks = parts.map((t) => t.toLowerCase());
+    if (underPerson) while (toks.length > 2 && NAME_TAIL.has(toks[toks.length - 1])) toks.pop();
+    if (toks.length < 2 || toks.length > 4 || toks.filter((t) => t.length >= 2).length < 2) return; // one word is never judged
+    const known = (t: string) => SLUG_WORDS.has(t) || ORG_WORDS.has(t) || PLACE_WORDS.has(t) || COMPANY_FILLER.has(t) || HEADING_WORDS.has(t) || NOT_A_NAME.has(t);
+    if (toks.some(known)) return;
+    out.push(toks.map((t) => t.charAt(0).toUpperCase() + t.slice(1)).join(" "));
+  });
+  return out;
+}
+
+// A name from a link ("Jane Okonkwo Reyes") against a written one ("Jane Okonkwo-Reyes"): a slug can't keep the hyphen.
+const sameSlugName = (written: string, slug: string) => sameName(written, slug) || sameName(written.replace(/[-‐]/g, " "), slug);
+
+/** True if the link's address names a person who may not be named (see slugNames; allowed as in personAllowed). */
+export function slugHasDisallowedPerson(url: string | undefined, declared: DeclaredPerson[] | undefined, allowedPeople: string[], allowedOrgs: string[] = []): boolean {
+  const ownerWords = new Set(allowedOrgs.flatMap((o) => o.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean));
+  const decl = (declared ?? []).filter((p) => p?.name);
+  // A person the model declared and who may not be named, anywhere in the path ("/news/jane-doe-sues-landlord").
+  const bad = decl.filter((p) => !personAllowed(p, allowedPeople, allowedOrgs));
+  let path = "";
+  try { path = safeDecode(new URL(url ?? "").pathname).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " "); } catch { /* not a URL */ }
+  if (bad.some((p) => { const t = parseName(p.name!.replace(/[-‐]/g, " ")).tokens.filter((x) => x.length >= 2); return t.length >= 2 && t.every((x) => new RegExp(`(^| )${x}( |$)`).test(path)); })) return true;
+  return slugNames(url).some((name) => {
+    const toks = name.toLowerCase().split(" ");
+    if (toks.every((t) => ownerWords.has(t) || t.length < 2)) return false; // the registered owner company's own words
+    if (allowedPeople.some((a) => sameSlugName(a, name)) || startsAllowedFullName(name.split(" "), allowedPeople)) return false; // a registered owner or head officer
+    // A public official the model declared in an official role, under the same name.
+    if (decl.some((p) => sameSlugName(p.name!, name) && personAllowed(p, allowedPeople, allowedOrgs))) return false;
+    return true;
+  });
+}
+
 export type RawRow = ReportRow & { people?: DeclaredPerson[] };
 export type GuardReport = { kept: number; quotesDropped: number; rowsDropped: number };
 
@@ -331,7 +465,17 @@ export function guardRows(rows: RawRow[], allowedPeople: string[], allowedOrgs: 
   const out: ReportRow[] = [];
   for (const raw of rows) {
     const { people, ...r } = raw;
-    const body = [r.label, r.value, r.detail, r.sourceName];
+    // The link's address counts as visible text too (words joined by "-" or "_" read as spaces). Declared names are
+    // matched in it in lower case. The backstop reads it in its own case, one path segment per line so a pattern never
+    // runs across segments: "Ms-Jane-Doe-Speaks" and "Super-Mike-Fixed-It" are names; "Landlord_Wont_Fix_Boiler" is not
+    // ("Wont" is on the slug-only SLUG_NOT_A_NAME list with other contractions).
+    let path = "", pathLines = "";
+    try {
+      const segs = safeDecode(new URL(r.url).pathname).split("/").filter(Boolean);
+      pathLines = segs.map((x) => x.replace(/\.[a-z0-9]{1,5}$/i, "").replace(/[-_+.]+/g, " ")).join("\n");
+      path = pathLines.replace(/\n/g, " ").toLowerCase();
+    } catch { /* not a URL */ }
+    const body = [r.label, r.value, r.detail, r.sourceName, path];
     const bad = (Array.isArray(people) ? people : []).filter((p) => p && !personAllowed(p, allowedPeople, allowedOrgs)).map((p) => p.name ?? "");
     let dropRow = false;
     let dropQuote = false;
@@ -340,7 +484,9 @@ export function guardRows(rows: RawRow[], allowedPeople: string[], allowedOrgs: 
       else if (mentions(r.quote, name)) dropQuote = true;
       else dropRow = true; // declared but not found literally: can't tell where it is, so drop the row
     }
-    if (body.some((t) => backstopNames(t, allowedPeople, allowedOrgs).length)) dropRow = true;
+    if (body.slice(0, 4).some((t) => backstopNames(t, allowedPeople, allowedOrgs).length)) dropRow = true;
+    if (backstopNames(pathLines, allowedPeople, allowedOrgs, true).length) dropRow = true; // the link path (slug word list)
+    if (slugHasDisallowedPerson(r.url, people, allowedPeople, allowedOrgs)) dropRow = true;
     if (backstopNames(r.quote, allowedPeople, allowedOrgs).length) dropQuote = true;
     if (dropRow) {
       report.rowsDropped++;
