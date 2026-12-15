@@ -2,13 +2,22 @@
 
 // About / method sheet. Every claim here describes what the code does; the Freeze Score table is rendered from
 // lib/freeze-score.ts so it cannot drift.
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { FREEZE_WEIGHTS } from "@/lib/freeze-score";
 import { HEAT_ORDERS, HOT_WATER_ORDERS } from "@/lib/data/building-constants";
 import { CODE_URL, SITE_CONTACT } from "@/lib/site-config";
 
 const ds = (id: string) => `https://data.cityofnewyork.us/d/${id}`;
 const HEAT_RULES_URL = "https://www.nyc.gov/site/hpd/services-and-information/heat-and-hot-water-information.page";
+
+// Shorter labels for the table inside the report card (narrow on a phone); the caption says the counts are non-duplicate.
+const SHORT_LABEL: Record<keyof typeof FREEZE_WEIGHTS, string> = {
+  heatComplaints30d: "Complaints, last 30 days",
+  heatComplaintsSeason: "Complaints since Oct 1",
+  openHeatViolations: "Open heat or hot water violations",
+  repeatSeasons: "Prior winters with complaints",
+  litigations: "Housing court cases",
+};
 
 const INPUT_LABEL: Record<keyof typeof FREEZE_WEIGHTS, string> = {
   heatComplaints30d: "Heat or hot water complaints to HPD, last 30 days (non-duplicate)",
@@ -26,26 +35,102 @@ function A({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-function S({ title, children }: { title: string; children: React.ReactNode }) {
+function S({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
-    <section className="mt-5">
+    <section className="mt-5" id={id}>
       <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mute)]">{title}</h3>
       <div className="space-y-2 text-[14px] leading-relaxed text-[#d5e0ec]">{children}</div>
     </section>
   );
 }
 
-export default function AboutLink({ className = "" }: { className?: string }) {
-  const ref = useRef<HTMLDialogElement>(null);
+// One About sheet per page (AboutSheet, mounted by App); every "About" or "How this works" control opens it.
+const OPEN_EVENT = "nh:about";
+export function openAbout(section?: "freeze") {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: section }));
+}
+
+/** The Freeze Score method table, from lib/freeze-score.ts. With `inputs`, adds this building's numbers and points. */
+export function FreezeTable({ inputs }: { inputs?: Record<string, number> }) {
+  const keys = Object.keys(FREEZE_WEIGHTS) as (keyof typeof FREEZE_WEIGHTS)[];
+  const exact = (k: keyof typeof FREEZE_WEIGHTS) => {
+    const v = inputs?.[k] ?? 0;
+    const { cap, weight } = FREEZE_WEIGHTS[k];
+    return (Math.min(v, cap) / cap) * weight;
+  };
+  // Always one decimal place (35.0, 27.2), so the caption is true for every row.
+  const one = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+  const pts = (k: keyof typeof FREEZE_WEIGHTS) => one(exact(k));
+  const sum = keys.reduce((a, k) => a + exact(k), 0);
+  const label = inputs ? SHORT_LABEL : INPUT_LABEL;
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => ref.current?.showModal()}
-        className={`inline-flex min-h-11 items-center text-[13px] text-[var(--ice)] underline-offset-2 hover:underline lg:min-h-0 ${className}`}
-      >
-        About and method
-      </button>
+    // Contained: if a very narrow screen still can't fit it, the table scrolls inside its box, not the page.
+    <div className="max-w-full overflow-x-auto">
+    <table className={`w-full border-collapse ${inputs ? "text-[12px] [&_td]:pr-1.5 [&_th]:pr-1.5 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0" : "text-[13px]"}`}>
+      <thead>
+        <tr className="text-left text-[var(--mute)]">
+          <th className="py-1 pr-2 font-semibold">Input</th>
+          {inputs && <th className="py-1 pr-2 text-right font-semibold">Value</th>}
+          <th className="py-1 pr-2 text-right font-semibold">Cap</th>
+          <th className="py-1 pr-2 text-right font-semibold">Weight</th>
+          {inputs && <th className="py-1 text-right font-semibold">Points</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {keys.map((k) => (
+          <tr key={k} className="border-t border-[var(--line)]">
+            <td className="py-1 pr-2">{label[k]}</td>
+            {inputs && <td className="py-1 pr-2 text-right">{(inputs[k] ?? 0).toLocaleString()}</td>}
+            <td className="py-1 pr-2 text-right">{FREEZE_WEIGHTS[k].cap}</td>
+            <td className={`py-1 ${inputs ? "pr-2" : ""} text-right`}>{FREEZE_WEIGHTS[k].weight}</td>
+            {inputs && <td className="py-1 text-right">{pts(k)}</td>}
+          </tr>
+        ))}
+        <tr className="border-t border-[var(--line)] font-semibold">
+          <td className="py-1 pr-2">Total</td>
+          {inputs && <td className="py-1 pr-2" />}
+          <td className="py-1 pr-2" />
+          <td className={`py-1 ${inputs ? "pr-2" : ""} text-right`}>{keys.reduce((a, k) => a + FREEZE_WEIGHTS[k].weight, 0)}</td>
+          {inputs && <td className="py-1 text-right">{one(sum)}</td>}
+        </tr>
+      </tbody>
+      {inputs && (
+        <caption className="caption-bottom pt-1.5 text-left text-[12px] text-[var(--mute)]">
+          Complaint counts leave out ones HPD flagged as duplicates. Points are shown to one decimal place; the Freeze
+          Score is their total rounded to a whole number: {Math.round(sum)}.
+        </caption>
+      )}
+    </table>
+    </div>
+  );
+}
+
+/** A link-style control that opens the About sheet. */
+export default function AboutLink({ className = "", label = "About and method", onOpen }: { className?: string; label?: string; onOpen?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => (onOpen ? onOpen() : openAbout())}
+      className={`inline-flex min-h-11 items-center text-[13px] text-[var(--ice)] underline-offset-2 hover:underline lg:min-h-0 ${className}`}
+    >
+      {label}
+    </button>
+  );
+}
+
+export function AboutSheet() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      const d = ref.current;
+      if (!d) return;
+      if (!d.open) d.showModal();
+      if ((e as CustomEvent).detail === "freeze") d.querySelector("#about-freeze")?.scrollIntoView({ block: "start" });
+    };
+    window.addEventListener(OPEN_EVENT, open);
+    return () => window.removeEventListener(OPEN_EVENT, open);
+  }, []);
+  return (
       <dialog
         ref={ref}
         aria-labelledby="about-title"
@@ -99,7 +184,7 @@ export default function AboutLink({ className = "" }: { className?: string }) {
             <p>All from NYC Open Data, for the building&apos;s tax lot (borough, block and lot). A section that doesn&apos;t load shows &quot;Unavailable&quot;, never zero.</p>
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
-                <b>Heat / hot water complaints to HPD</b>: <A href={ds("ygpa-z7cr")}>HPD Complaints and Problems ↗</A>. Complaints in HPD&apos;s HEAT/HOT WATER category. &quot;Last 30 days&quot; counts from midnight New York time 30 days ago; &quot;since Oct 1&quot; counts from the start of this heat season. A complaint with several problems counts once. &quot;Not flagged as duplicates&quot; counts complaints where at least one problem has HPD&apos;s duplicate flag set to no. &quot;Apartments&quot; counts distinct apartment entries; complaints filed for the whole building are shown as &quot;building-wide&quot;.
+                <b>Heat / hot water complaints to HPD</b>: <A href={ds("ygpa-z7cr")}>HPD Complaints and Problems ↗</A>. Complaints in HPD&apos;s HEAT/HOT WATER category. &quot;Last 30 days&quot; counts from midnight New York time 30 days ago; &quot;since Oct 1&quot; counts from the start of this heat season. A complaint with several problems counts once. The number shown first leaves out complaints HPD flagged as duplicates: it counts complaints where at least one problem has HPD&apos;s duplicate flag set to no. The total including duplicates is shown with it. The Freeze Score uses the first number. &quot;Apartments&quot; counts distinct apartment entries; complaints filed for the whole building are shown as &quot;building-wide&quot;.
               </li>
               <li>
                 <b>Prior winters with complaints</b>: of the five heat seasons before this one, how many had at least one of those complaints.
@@ -117,7 +202,7 @@ export default function AboutLink({ className = "" }: { className?: string }) {
                 <b>Apartments and NYCHA</b>: <A href={ds("kj4p-ruqc")}>HPD Buildings ↗</A>. Legal apartments summed across the lot; a building managed by NYCHA marks the lot as public housing.
               </li>
               <li>
-                <b>Map dots and the citywide counter</b>: <A href={ds("erm2-nwe9")}>311 Service Requests ↗</A> of type HEAT/HOT WATER. The counter is refreshed by a script and shows the date it covers.
+                <b>Map dots and the citywide counter</b>: <A href={ds("erm2-nwe9")}>311 Service Requests ↗</A> of type HEAT/HOT WATER. They are refreshed from NYC Open Data every few hours; the counter shows the date it covers and when the city last updated the dataset.
               </li>
               <li>
                 <b>Nearest drop-in center</b>: <A href={ds("bmxf-3rd4")}>DHS Drop-in Centers ↗</A>, the closest one in a straight line.
@@ -125,26 +210,9 @@ export default function AboutLink({ className = "" }: { className?: string }) {
             </ul>
           </S>
 
-          <S title="How the Freeze Score is calculated">
+          <S title="How the Freeze Score is calculated" id="about-freeze">
             <p>Each input is capped, divided by its cap, and multiplied by its weight; the weights add up to 100. Higher is worse. It is our own summary, not an official city rating, and it is not shown for NYCHA buildings or when any input failed to load.</p>
-            <table className="w-full border-collapse text-[13px]">
-              <thead>
-                <tr className="text-left text-[var(--mute)]">
-                  <th className="py-1 pr-2 font-semibold">Input</th>
-                  <th className="py-1 pr-2 text-right font-semibold">Cap</th>
-                  <th className="py-1 text-right font-semibold">Weight</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(Object.keys(FREEZE_WEIGHTS) as (keyof typeof FREEZE_WEIGHTS)[]).map((k) => (
-                  <tr key={k} className="border-t border-[var(--line)]">
-                    <td className="py-1 pr-2">{INPUT_LABEL[k]}</td>
-                    <td className="py-1 pr-2 text-right">{FREEZE_WEIGHTS[k].cap}</td>
-                    <td className="py-1 text-right">{FREEZE_WEIGHTS[k].weight}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <FreezeTable />
           </S>
 
           <S title="What AI writes, and what it doesn't">
@@ -189,6 +257,5 @@ export default function AboutLink({ className = "" }: { className?: string }) {
           </S>
         </div>
       </dialog>
-    </>
   );
 }
