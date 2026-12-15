@@ -1,5 +1,8 @@
 // Per-IP rate limits and global daily caps. Backed by lib/server/store.ts (read its note on serverless hosting).
-import { store, type KV } from "./store";
+// No raw IP address is written to the store: rate-limit keys hold a keyed hash of it (visitorId).
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { failover, memoryStore, repairKv, store, type KV } from "./store";
+import { redisEnv } from "./redis-store";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -16,6 +19,13 @@ export const limits = () => ({
   freePerMinute: envInt("RATE_LIMIT_FREE_PER_MINUTE", 60),
   webRunCap: envInt("DAILY_WEB_RUN_CAP", 30),
   packRunCap: envInt("DAILY_PACK_RUN_CAP", 150),
+  // Pause switch for provider failures (lib/server/providers.ts), in minutes / a count.
+  // At least 1 minute each: 0 would mean no pause at all, so a refused provider would be called on every run.
+  breakerShortMin: Math.max(1, envInt("BREAKER_SHORT_PAUSE_MIN", 2)),
+  breakerLongMin: Math.max(1, envInt("BREAKER_LONG_PAUSE_MIN", 45)),
+  breakerFailsInRow: envInt("BREAKER_FAILS_IN_ROW", 5),
+  // How long /api/citywide keeps the citywide map dots before asking NYC Open Data again.
+  citywideCacheMin: envInt("CITYWIDE_CACHE_MIN", 360),
 });
 
 /**
@@ -70,6 +80,27 @@ export function clientIp(req: Request): string {
   return "shared";
 }
 
+// Key for the visitor hash: STORE_IP_HASH_KEY if set; else derived from the Redis token, so every instance agrees
+// without another setting; else (memory store, one process) a random key made once per process.
+let ipKey: Buffer | undefined;
+function ipHashKey(): Buffer {
+  if (ipKey) return ipKey;
+  const explicit = process.env.STORE_IP_HASH_KEY?.trim();
+  const token = redisEnv()?.token;
+  ipKey = explicit
+    ? createHash("sha256").update(explicit).digest()
+    : token
+      ? createHmac("sha256", token).update("no-heat-nyc visitor id v1").digest()
+      : randomBytes(32);
+  return ipKey;
+}
+
+/** The visitor's id in store keys: HMAC-SHA256 of the client IP (or "shared"), 96 bits, base64url. Not reversible
+ * without the key, and the key never leaves the server. */
+export function visitorId(ip: string): string {
+  return createHmac("sha256", ipHashKey()).update(ip).digest("base64url").slice(0, 16);
+}
+
 export type LimitResult = { ok: true } | { ok: false; retryAfterSec: number; message: string };
 
 function tooMany(expiresAt: number): LimitResult {
@@ -82,27 +113,49 @@ function tooMany(expiresAt: number): LimitResult {
   };
 }
 
-/** Full agent runs: N per hour and M per 24 hours per IP, fixed windows from the first counted run. A request this limit refuses is not counted. */
+/**
+ * Full agent runs: N per hour and M per 24 hours per IP, fixed windows from the first counted run. A request this limit
+ * refuses is not counted. If the store fails, counted in this process's memory instead: the run itself then finds the
+ * store down and does no paid work (lib/agent/run.ts), so this only bounds the free part.
+ */
 export async function limitRun(ip: string, kv: KV = store): Promise<LimitResult> {
+  try {
+    return await limitRunOn(ip, kv);
+  } catch {
+    return limitRunOn(ip, memoryStore);
+  }
+}
+
+async function limitRunOn(ip: string, kv: KV): Promise<LimitResult> {
   const l = limits();
-  const hk = `rl:run:h:${ip}`;
-  const dk = `rl:run:d:${ip}`;
+  const id = visitorId(ip);
+  const hk = `rl:run:h:${id}`;
+  const dk = `rl:run:d:${id}`;
   const h = await kv.incr(hk, HOUR);
-  const d = await kv.incr(dk, DAY);
+  let d: { value: number; expiresAt: number };
+  try {
+    d = await kv.incr(dk, DAY);
+  } catch (e) {
+    // The day counter failed after the hour counter was raised: lower the hour counter again before falling back.
+    await repairKv(kv).decr(hk).catch(() => undefined);
+    throw e;
+  }
   if (d.value > l.runsPerDay || h.value > l.runsPerHour) {
-    await kv.decr(hk);
-    await kv.decr(dk);
+    const r = repairKv(kv);
+    await Promise.all([r.decr(hk).catch(() => undefined), r.decr(dk).catch(() => undefined)]);
     return tooMany(d.value > l.runsPerDay ? d.expiresAt : h.expiresAt);
   }
   return { ok: true };
 }
 
-/** Free routes (/api/building, /api/nearby, /api/geocode, and the address check in /api/agent): per IP per minute. */
+/** Free routes (/api/building, /api/nearby, /api/geocode, and the address check in /api/agent): per IP per minute.
+ * If the store fails, counted in this process's memory instead (the route keeps working). */
 export async function limitFree(ip: string, kv: KV = store): Promise<LimitResult> {
-  const k = `rl:free:${ip}`;
+  kv = failover(kv);
+  const k = `rl:free:${visitorId(ip)}`;
   const m = await kv.incr(k, MINUTE);
   if (m.value > limits().freePerMinute) {
-    await kv.decr(k);
+    await kv.decr(k).catch(() => undefined);
     return tooMany(m.expiresAt);
   }
   return { ok: true };
@@ -114,20 +167,38 @@ export function tooManyResponse(r: Extract<LimitResult, { ok: false }>) {
 
 // --- Global daily caps (New York calendar day) ---
 
-function nyDayKey(now = new Date()) {
+export function nyDayKey(now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now); // YYYY-MM-DD
 }
 
-/** Count one run against a daily cap; false once the cap for today (New York date) is used up. */
-async function takeDaily(name: "web" | "pack", cap: number, kv: KV): Promise<boolean> {
-  const k = `cap:${name}:${nyDayKey()}`;
+/** Count one run against a daily cap; false once the cap for `day` (New York date, default today) is used up. */
+async function takeDaily(name: "web" | "pack", cap: number, kv: KV, day = nyDayKey()): Promise<boolean> {
+  const k = `cap:${name}:${day}`;
   const r = await kv.incr(k, 26 * HOUR);
   if (r.value <= cap) return true;
-  await kv.decr(k);
+  await repairKv(kv).decr(k).catch(() => undefined); // if this fails, one slot stays used: never more spend
   return false;
 }
 
 /** A run that will actually call Tavily. */
-export const takeWebRun = (kv: KV = store) => takeDaily("web", limits().webRunCap, kv);
+export const takeWebRun = (kv: KV = store, day?: string) => takeDaily("web", limits().webRunCap, kv, day);
 /** A run that will call Claude. */
-export const takePackRun = (kv: KV = store) => takeDaily("pack", limits().packRunCap, kv);
+export const takePackRun = (kv: KV = store, day?: string) => takeDaily("pack", limits().packRunCap, kv, day);
+
+/**
+ * Give a slot back when the provider refused the work it was taken for (nothing was done, so it doesn't count).
+ * `day` is the New York day the slot was taken from (a run that started before midnight gives back to that day).
+ * Never below 0 (the store's decrement stops at 0). A repair write: never skipped after a store failure, and retried
+ * only while the request certainly never reached Redis. Never rejects: if Redis answers with an error (the decrement
+ * may or may not have run), it is not repeated and the slot stays used for the day, so the cap can never be exceeded.
+ */
+async function giveBack(name: "web" | "pack", kv: KV, day = nyDayKey()) {
+  try {
+    await repairKv(kv).decr(`cap:${name}:${day}`);
+  } catch (e) {
+    const label = (e as { label?: string })?.label ?? "error";
+    console.warn(`[store] a ${name} slot could not be given back (${label}); it stays used for today`);
+  }
+}
+export const giveBackWebRun = (kv: KV = store, day?: string) => giveBack("web", kv, day);
+export const giveBackPackRun = (kv: KV = store, day?: string) => giveBack("pack", kv, day);
