@@ -1,6 +1,7 @@
 // Four Tavily lanes (PRD §6). Each lane returns raw-ish results for Claude to fact-check.
 import { tavily } from "@tavily/core";
 import type { LaneId, WarmPlace } from "../types";
+import { isRefusal } from "../server/providers";
 
 let _client: ReturnType<typeof tavily> | null = null;
 export function tvly() {
@@ -33,6 +34,14 @@ export function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promis
 const clip = (s: string | undefined, n: number) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
 // ---------- Lane 1: dossier via /research (streamed, structured) ----------
+
+/** An error event inside a research stream (no HTTP status: the response itself was 200). */
+export class TavilyStreamError extends Error {
+  constructor(detail: string) {
+    super(`research stream error: ${detail.slice(0, 200)}`);
+    this.name = "TavilyStreamError";
+  }
+}
 const DOSSIER_SCHEMA = {
   properties: {
     owner: { type: "string", description: "Landlord / owner entity and principal names for the building" },
@@ -72,7 +81,20 @@ export async function laneDossier(ctx: LaneContext, progress: LaneProgress): Pro
   let contentObj: Record<string, unknown> | null = null;
   let sources: { title: string; url: string }[] = [];
   let srcCount = 0;
-  const handle = (json: any) => {
+  // Tavily's stream can carry a standalone error event ({ object: "error", error: "..." }, per the research streaming
+  // docs) after a 200 response. It ends the search as failed, so the pause switch sees it, instead of "succeeding"
+  // with 0 sources.
+  let streamError: string | undefined;
+  // The error text, whether the event carries a string or an object ({ message }).
+  const errText = (err: unknown): string => {
+    const m = (err as { message?: unknown } | null)?.message;
+    return typeof err === "string" ? err : typeof m === "string" ? m : "error event";
+  };
+  const handle = (json: any, event?: string) => {
+    if (json?.object === "error" || event === "error") {
+      streamError = errText(json?.error ?? json);
+      return;
+    }
     const delta = json?.choices?.[0]?.delta ?? json?.delta ?? json;
     const tc = delta?.tool_calls;
     if (tc) {
@@ -88,18 +110,41 @@ export async function laneDossier(ctx: LaneContext, progress: LaneProgress): Pro
     // Each source's published date, when the research response gives one (field names vary by API version).
     if (Array.isArray(delta?.sources)) sources = delta.sources.map((s: any) => ({ title: s.title ?? s.url, url: s.url, date: s.published_date ?? s.publishedDate ?? s.date ?? undefined }));
   };
-  for await (const chunk of stream) {
-    buf += chunk.toString();
-    let i: number;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      try { handle(JSON.parse(payload)); } catch { /* partial */ }
+  // One SSE line. "event: error" marks the next data line (or the event itself, if it has none) as an error.
+  let event: string | undefined;
+  const line = (raw: string) => {
+    const l = raw.trim();
+    if (!l) {
+      if (event === "error" && !streamError) streamError = "error event";
+      event = undefined;
+      return;
     }
+    if (l.startsWith("event:")) { event = l.slice(6).trim(); return; }
+    if (!l.startsWith("data:")) return;
+    const payload = l.slice(5).trim();
+    if (!payload || payload === "[DONE]") return;
+    try {
+      handle(JSON.parse(payload), event);
+    } catch {
+      if (event === "error") streamError = payload.slice(0, 200); // an error event whose data isn't JSON
+    }
+  };
+  // One streaming decoder, so a character split across two chunks is joined, not garbled.
+  const dec = new TextDecoder("utf-8");
+  for await (const chunk of stream) {
+    buf += typeof chunk === "string" ? chunk : dec.decode(chunk as Uint8Array, { stream: true });
+    let i: number;
+    while (!streamError && (i = buf.indexOf("\n")) >= 0) {
+      line(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+    }
+    if (streamError) break;
   }
+  // Whatever is left without a final newline (a last error event must not pass as a finished search).
+  if (!streamError) buf += dec.decode(); // any bytes held back at the end
+  if (!streamError && buf.trim()) { line(buf); line(""); }
+  else if (!streamError && event === "error") line("");
+  if (streamError) throw new TavilyStreamError(streamError);
   let data = contentObj;
   if (!data && content) { try { data = JSON.parse(content); } catch { data = null; } }
   return { lane: "dossier", data, sources, raw: data ? undefined : clip(content, 4000) };
@@ -168,6 +213,7 @@ export async function laneTenants(ctx: LaneContext, progress: LaneProgress): Pro
         if (d) d.text = text; else docs.push({ url: e.url, title: e.title ?? undefined, text });
       }
     } catch (e) {
+      if (isRefusal("tavily", e)) throw e; // out of credits / bad key / rate limit: the lane fails and the pause switch sees it
       console.error("[lane] extract:", (e as Error).message);
       progress("Couldn't read the full pages; using search snippets");
     }
@@ -195,6 +241,7 @@ export async function laneWarm(ctx: LaneContext, progress: LaneProgress, fallbac
     docs = r.results.map((x) => ({ url: x.url, text: clip(x.rawContent, 1800) }));
     progress(`${docs.length} pages`, docs.length);
   } catch (e) {
+    if (isRefusal("tavily", e)) throw e;
     console.error("[lane] crawl:", (e as Error).message);
     progress("Couldn't read nyc.gov right now");
   }
@@ -229,6 +276,7 @@ export async function laneEntity(ctx: LaneContext & { businessAddress?: string }
         if (d) d.text = clip(e.rawContent, 2500);
       }
     } catch (e) {
+      if (isRefusal("tavily", e)) throw e; // out of credits / bad key / rate limit: the lane fails and the pause switch sees it
       console.error("[lane] extract:", (e as Error).message);
       progress("Couldn't read the full pages; using search snippets");
     }
