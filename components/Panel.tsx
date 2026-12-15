@@ -6,8 +6,30 @@ import { LANES, ago, type RunState } from "@/lib/client/state";
 import { cleanPack } from "@/lib/client/pack";
 import { matchedWebPeople, registrationPeople } from "@/lib/client/owner";
 import { NYCHA_CCC_URL } from "@/lib/pack-template";
-import AboutLink from "./About";
+import AboutLink, { FreezeTable, openAbout } from "./About";
+import { complaintSentence, displayCityRow, leadWithNonDup, portfolioCounts } from "@/lib/complaint-count";
+import { WEB_RESEARCH_PAUSED_TEXT } from "@/lib/notices";
+import { dataDatesLine } from "@/lib/client/data-dates";
+import { displayName, sentenceCase } from "@/lib/client/name-style";
+import { plainDash } from "@/lib/client/plain-dash";
 import { displayAddress } from "@/lib/address";
+
+// Plain source names for the grey tags in the progress list (the server sends short tool ids; an older recording too).
+const TOOL_NAME: Record<string, string> = {
+  geosearch: "NYC address lookup",
+  weather: "Open-Meteo weather",
+  "nyc-open-data": "NYC Open Data",
+  tavily: "Tavily web search",
+  cache: "saved earlier",
+  claude: "Claude",
+};
+// Step labels in plain words ("Searching the live web (5 lanes)" in older recordings).
+const stepText = (l: string) => l.replace(/\s*\(\d+ lanes?\)/i, "").replace(/\blanes\b/gi, "searches").replace(/\blane\b/gi, "search");
+
+// One short sentence under each report section heading: what it is and where it comes from.
+function Lead({ children }: { children: React.ReactNode }) {
+  return <p className="-mt-1 mb-2 text-[12.5px] leading-snug text-[var(--mute)]">{children}</p>;
+}
 
 // Plain lane names for row tags, the same words the lane cards use.
 const LANE_NAME: Record<string, string> = { dossier: "landlord research", news: "news", tenants: "tenant voices", warm: "drop-in center", entity: "owner identity" };
@@ -131,7 +153,7 @@ function VerdictCard({ s, demo }: { s: RunState; demo?: boolean }) {
         </div>
       )}
       {s.explanation ? (
-        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[14px] leading-relaxed">{s.explanation}</p>
+        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[14px] leading-relaxed">{leadWithNonDup(s.explanation)}</p>
       ) : s.running ? (
         <div className="mt-3 space-y-1.5 border-t border-white/25 pt-3">
           <div className="nh-shimmer-light h-3 w-11/12 rounded" />
@@ -142,20 +164,28 @@ function VerdictCard({ s, demo }: { s: RunState; demo?: boolean }) {
   );
 }
 
+// A web search the server skipped or stopped because live web research is paused (the provider refused): shown as
+// not run, never as a failure.
+const pausedLane = (ls: RunState["lanes"][keyof RunState["lanes"]]) => ls.status === "error" && ls.message === "paused";
+
 function ProgressCard({ s }: { s: RunState }) {
   const found = useFound();
-  const anyLane = LANES.some((l) => s.lanes[l.id].status !== "idle");
+  // While web research is paused, the searches that never ran (or were stopped by the pause) are not listed at all:
+  // the web section says it once.
+  const paused = s.webNoticeRaw === WEB_RESEARCH_PAUSED_TEXT;
+  const anyLane = LANES.some((l) => s.lanes[l.id].status !== "idle" && !pausedLane(s.lanes[l.id])) && !(paused && !LANES.some((l) => s.lanes[l.id].status === "done"));
   return (
     <Card>
       <H>Agent at work {s.doneMs ? <span className="normal-case tracking-normal text-[var(--ice)]">· done in {(s.doneMs / 1000).toFixed(1)}s</span> : null}</H>
+      <Lead>Each step and the source it uses. City records come first; the web searches and the action pack then run side by side, and Claude checks what the searches found.</Lead>
       <ol className="space-y-1.5 text-[14px]">
         {s.steps.map((st, i) => {
           const last = i === s.steps.length - 1 && s.running;
           return (
             <li key={i} className="nh-in flex items-center gap-2">
               {last ? <Spinner /> : <Check />}
-              <span className={last ? "text-[var(--ink)]" : "text-[var(--mute)]"}>{st.label}</span>
-              {st.tool && <span className="ml-auto text-[11px] text-[#5f7896]">{st.tool}</span>}
+              <span className={last ? "text-[var(--ink)]" : "text-[var(--mute)]"}>{stepText(st.label)}</span>
+              {st.tool && <span className="ml-auto shrink-0 pl-2 text-right text-[11px] text-[#5f7896]">{TOOL_NAME[st.tool] ?? st.tool}</span>}
             </li>
           );
         })}
@@ -166,7 +196,8 @@ function ProgressCard({ s }: { s: RunState }) {
       {anyLane && (
         <div className="mt-3 grid grid-cols-2 gap-2">
           {LANES.map((l) => {
-            const ls = s.lanes[l.id];
+            const ls0 = s.lanes[l.id];
+            const ls = pausedLane(ls0) ? { ...ls0, status: "idle" as const } : ls0;
             return (
               <div
                 key={l.id}
@@ -231,7 +262,11 @@ function laneTag(r: ReportRow, warmUrl?: string) {
   return LANE_NAME[r.lane ?? ""] ?? r.lane ?? "web";
 }
 
-function Row({ r, warmUrl }: { r: ReportRow; warmUrl?: string }) {
+// Web text can carry en or em dashes ("Dec 8–10"); see lib/client/plain-dash.ts.
+const plainDashRow = (r: ReportRow): ReportRow => ({ ...r, label: plainDash(r.label) ?? r.label, value: plainDash(r.value) ?? r.value, detail: plainDash(r.detail), quote: plainDash(r.quote), sourceName: plainDash(r.sourceName) ?? r.sourceName });
+
+function Row({ r: raw, warmUrl }: { r: ReportRow; warmUrl?: string }) {
+  const r = plainDashRow(raw);
   const found = useFound();
   const long = (r.value?.length ?? 0) > 14;
   const chip =
@@ -251,7 +286,7 @@ function Row({ r, warmUrl }: { r: ReportRow; warmUrl?: string }) {
     return (
       <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in !block">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--mute)]">{r.label}</span>
+          <span className={`text-[11.5px] font-semibold text-[var(--mute)] ${r.kind === "city" ? "uppercase tracking-wide" : "text-[12.5px]"}`}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span>
           {chip}
         </div>
         <div className="mt-0.5 text-[14px] leading-snug text-[var(--ink)] group-hover:underline">{r.value}</div>
@@ -263,7 +298,7 @@ function Row({ r, warmUrl }: { r: ReportRow; warmUrl?: string }) {
   return (
     <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in">
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] text-[var(--ink)] group-hover:underline">{r.label}</div>
+        <div className="text-[14px] text-[var(--ink)] group-hover:underline">{r.kind === "city" ? r.label : sentenceCase(r.label)}</div>
         {r.quote && <div className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic text-[#c9d6e5]">“{r.quote}”</div>}
         {r.detail && !r.quote && <div className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
         {meta}
@@ -340,21 +375,46 @@ function NychaNotice() {
   );
 }
 
+/** The owner row in the same readable form as the owner card (registration names are stored in capitals). */
+function ownerRow(r: ReportRow): ReportRow {
+  if (r.kind !== "city" || r.id !== "owner") return r;
+  const detail = r.detail?.replace(/^((?:Head officer|Officer|Owner|Agent)[^:]*: )([^·]+?)(\s*(?:·|$))/, (_m, a: string, n: string, z: string) => `${a}${displayName(n)}${z}`);
+  return { ...r, value: /^(Unavailable|None found|Couldn't confirm)$/.test(r.value) ? r.value : displayName(r.value), detail };
+}
+
+function FreezeScoreButton({ score, open, onToggle }: { score: number; open: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls="freeze-detail"
+      aria-label={`Freeze Score ${Math.round(score)} out of 100, ${open ? "Hide inputs" : "How scored"}`}
+      className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ice)]"
+    >
+      <FreezeDial score={score} />
+      <span className="mt-0.5 block text-center text-[11px] text-[var(--ice)] underline-offset-2 hover:underline">{open ? "Hide inputs" : "How scored"}</span>
+    </button>
+  );
+}
+
 function ReportCard({ s }: { s: RunState }) {
   const b = s.building!;
+  const [freezeOpen, setFreezeOpen] = useState(false);
+  const dates = dataDatesLine(b.dataUpdatedAt);
   const shown = scoreShown(b);
   const complaintsDown = b.unavailable?.includes("complaints");
   const units = b.units ? `${b.units.toLocaleString()} apartments${b.lotBuildings && b.lotBuildings > 1 ? ` across ${b.lotBuildings} buildings on this lot` : ""}` : "";
   const complaintLine = complaintsDown
     ? "Complaint data unavailable right now"
-    : `${b.heatComplaints30d} heat or hot water complaints to HPD in 30 days${b.heatComplaints30dNonDup != null ? ` (${b.heatComplaints30dNonDup} not flagged as duplicates by HPD)` : ""} · ${b.repeatSeasons} of 5 prior winters`;
+    : `${complaintSentence(b.heatComplaints30d, b.heatComplaints30dNonDup, "in the last 30 days")} · ${b.repeatSeasons} of 5 prior winters`;
   return (
     <Card>
       {b.nycha && <NychaNotice />}
       {!b.nycha && b.unavailable?.includes("buildings") && <NychaUnknownNotice />}
       <div className="flex items-start gap-4">
         {shown ? (
-          <FreezeDial score={b.freezeScore} />
+          <FreezeScoreButton score={b.freezeScore} open={freezeOpen} onToggle={() => setFreezeOpen((o) => !o)} />
         ) : (
           <div className="flex h-[84px] w-[84px] shrink-0 flex-col items-center justify-center rounded-full border-[8px] border-[#24364f] text-center">
             <span className="font-display text-[20px] leading-none">–</span>
@@ -363,6 +423,7 @@ function ReportCard({ s }: { s: RunState }) {
         )}
         <div className="min-w-0">
           <H>Building report card</H>
+          <Lead>This building&apos;s heat record from NYC Open Data, in one place.</Lead>
           <div className="font-display text-[17px] leading-tight">{displayAddress(b.geo.label)}</div>
           {units && <div className="mt-0.5 text-[13px] text-[var(--ink)]">{units}</div>}
           <div className="mt-1 text-[13px] text-[var(--mute)]">{complaintLine}</div>
@@ -377,12 +438,24 @@ function ReportCard({ s }: { s: RunState }) {
               ? "No Freeze Score: we couldn't check whether this is NYCHA public housing."
               : "No Freeze Score: some city data didn't load, and missing data is not zero."}
       </p>
+      {shown && freezeOpen && (
+        <div id="freeze-detail" className="nh-in mt-2 rounded-lg bg-[var(--bg)] p-3">
+          <div className="mb-1 text-[12.5px] text-[var(--mute)]">
+            Freeze Score {Math.round(b.freezeScore)}/100, from these five inputs. Each is capped, divided by its cap and multiplied by its weight. Not an official city rating.
+          </div>
+          <FreezeTable inputs={b.freezeInputs} />
+          <AboutLink label="Full method in How this works" className="mt-1" onOpen={() => openAbout("freeze")} />
+        </div>
+      )}
       <div className="mt-3">
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">From city records</div>
-        {b.rows.map((r) => <Row key={r.id} r={r} />)}
+        <Lead>Counted by code from HPD datasets on NYC Open Data, for this building&apos;s tax lot.</Lead>
+        {b.rows.map((r) => <Row key={r.id} r={ownerRow(displayCityRow(r, b))} />)}
+        {dates && <p className="pt-1.5 text-[12px] text-[var(--mute)]">{dates}</p>}
       </div>
       <div className="mt-3">
         <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">From the live web</div>
+        <Lead>Found by Tavily web searches, then checked by Claude against each page.</Lead>
         <div className="mb-1 text-[12px] leading-snug text-[var(--mute)]">Web sources may count different things or dates than the city records above.</div>
         {s.webNotice && <div className="py-2 text-[13px] text-[var(--mute)]">{s.webNotice}</div>}
         {s.webRows.length ? (
@@ -403,15 +476,6 @@ function ReportCard({ s }: { s: RunState }) {
   );
 }
 
-function displayName(name: string) {
-  // Registration names are upper case; show them in title case but keep company suffixes readable.
-  if (name !== name.toUpperCase()) return name;
-  return name
-    .toLowerCase()
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-    .replace(/\b(Llc|Lp|Llp|Inc|Hdfc|Nyc|Ny)\b/g, (m) => m.toUpperCase());
-}
-
 function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -424,7 +488,7 @@ function OwnerCard({ s }: { s: RunState }) {
   const b = s.building!;
   const o = b.owner;
   if (!o && !b.portfolio?.length) return null;
-  const total = (b.portfolio ?? []).reduce((a, p) => a + p.heatComplaints30d, 0);
+  const pc = portfolioCounts(b.portfolio ?? []);
   const regPeople = o ? registrationPeople(o) : [];
   const regUrl = o?.registrationUrl ?? o?.url;
   const web = o && s.ownerProfile ? matchedWebPeople(o, s.ownerProfile) : [];
@@ -432,6 +496,7 @@ function OwnerCard({ s }: { s: RunState }) {
   return (
     <Card>
       <H>Owner on record</H>
+      <Lead>Who the owner registered with HPD, and names found with it on public web pages.</Lead>
       {o && (
         <>
           <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">HPD registration states</div>
@@ -494,12 +559,12 @@ function OwnerCard({ s }: { s: RunState }) {
       {!!b.portfolio?.length && (
         <>
           <div className="mb-1 text-[13px] text-[var(--mute)]">
-            {b.portfolioCapped ? `At least ${b.portfolio.length}` : b.portfolio.length} other buildings · <b className="text-[#ffb020]">{total}</b> heat or hot water complaints to HPD in 30 days across {b.portfolioCapped ? `the ${b.portfolio.length} checked` : "them"} <span className="text-[11px]">(gold on map)</span>
+            {b.portfolioCapped ? `At least ${b.portfolio.length}` : b.portfolio.length} other buildings · <b className="text-[#ffb020]">{pc.total.toLocaleString("en-US")}</b> heat or hot water complaints to HPD in 30 days across {b.portfolioCapped ? `the ${b.portfolio.length} checked` : "them"}, {pc.nonDup ? "not counting ones HPD flagged as duplicates" : "including duplicates"} <span className="text-[11px]">(gold on map)</span>
           </div>
           {b.portfolio.slice(0, 6).map((p) => (
             <div key={p.bbl} className="flex justify-between border-t border-[var(--line)] py-1.5 text-[13.5px]">
               <span>{p.address}</span>
-              <span className="text-[#ffb020]">{p.heatComplaints30d}</span>
+              <span className="text-[#ffb020]">{pc.of(p).toLocaleString("en-US")}</span>
             </div>
           ))}
         </>
@@ -592,6 +657,7 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
         <H>What to do now</H>
         {p?.language && p.language !== "English" && <span className="chip">{p.language}</span>}
       </div>
+      <Lead>A 311 text, a letter to the owner and next steps, written from the heat check and the city records.</Lead>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {tabs.map((t) => (
           <button
