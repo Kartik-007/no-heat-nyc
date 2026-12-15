@@ -10,6 +10,13 @@ import type {
   WarmPlace,
   Weather,
 } from "@/lib/types";
+import { mergeNotices } from "@/lib/notices";
+
+/** One notice instead of two: the web notice says the pack is the standard one, and the pack doesn't repeat it. */
+function withNotices(s: RunState): RunState {
+  const m = mergeNotices(s.webNoticeRaw, s.packNoticeRaw);
+  return { ...s, webNotice: m.web, ...(s.pack ? { pack: { ...s.pack, notice: m.pack } } : {}) };
+}
 
 export type LaneState = {
   status: "idle" | "start" | "progress" | "done" | "error" | "unfinished"; // unfinished: the run ended while it was running
@@ -28,7 +35,9 @@ export type RunState = {
   building?: BuildingRecord;
   lanes: Record<LaneId, LaneState>;
   webRows: ReportRow[];
-  webNotice?: string; // e.g. live web research paused for today
+  webNotice?: string; // e.g. live web research paused for today (merged with the pack's notice, see withNotices)
+  webNoticeRaw?: string; // the notice as the server sent it
+  packNoticeRaw?: string; // the pack's notice as the server sent it
   webRowsSeen?: boolean; // a rows event has arrived (possibly empty)
   webErrors?: string[]; // web fact-check failures, shown in the web section
   cutShort?: boolean; // the stream ended without "done": what is on screen is partial
@@ -41,7 +50,7 @@ export type RunState = {
 };
 
 export const LANES: { id: LaneId; label: string }[] = [
-  { id: "dossier", label: "Landlord dossier" },
+  { id: "dossier", label: "Landlord research" },
   { id: "news", label: "Recent news" },
   { id: "tenants", label: "Tenant voices" },
   { id: "warm", label: "Nearest drop-in center" },
@@ -105,7 +114,7 @@ export function reducer(s: RunState, a: Action): RunState {
     case "rows": {
       // Each rows event carries the full list (phase 2 re-sends phase 1's rows with the dossier's appended), and its
       // notice exactly: an event without one clears an earlier notice.
-      return { ...s, webRows: e.rows, webNotice: e.notice, webRowsSeen: true };
+      return withNotices({ ...s, webRows: e.rows, webNoticeRaw: e.notice, webRowsSeen: true });
     }
     case "image":
       return { ...s, image: { url: e.url, sourceUrl: e.sourceUrl } };
@@ -114,7 +123,7 @@ export function reducer(s: RunState, a: Action): RunState {
     case "warm_place":
       return { ...s, warm: e.place };
     case "action_pack":
-      return { ...s, pack: e.pack, warm: s.warm ?? e.pack.warmPlace };
+      return withNotices({ ...s, pack: e.pack, packNoticeRaw: e.pack.notice, warm: s.warm ?? e.pack.warmPlace });
     case "done":
       return { ...s, running: false, doneMs: e.ms, lanes: finishLanes(s.lanes) };
     case "error":
