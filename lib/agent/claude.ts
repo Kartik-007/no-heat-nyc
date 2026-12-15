@@ -8,7 +8,9 @@ import type { LaneResult } from "../tavily/lanes";
 import { ownerOfficerPeople, ownerOrgs } from "../names";
 import { guardRows, textHasDisallowedPerson, type DeclaredPerson, type RawRow } from "./name-guard";
 import { normUrl } from "../url";
+import { ownerScopeFilter } from "./owner-scope";
 import { complaintSource } from "../complaint-source";
+import { complaintSentence, leadCount, leadWithNonDup } from "../complaint-count";
 
 export { normUrl };
 
@@ -87,12 +89,15 @@ function compactBuilding(b?: BuildingRecord) {
     ...(down.has("complaints")
       ? { complaints: "UNAVAILABLE (the city's data service did not respond; this is not zero)" }
       : {
-          heatOrHotWaterComplaintsToHpdLast30Days: b.heatComplaints30d,
+          heatOrHotWaterComplaintsToHpdLast30DaysIncludingDuplicates: b.heatComplaints30d,
           ofThoseNotFlaggedDuplicateByHpdLast30Days: b.heatComplaints30dNonDup,
-          // Ready-made phrase for where the 30-day complaints came from; copy it as written (empty: say nothing).
-          whereLast30DayComplaintsCameFrom: complaintSource(b.complaintApartments30d, b.complaintBuildingWide30d),
-          heatOrHotWaterComplaintsToHpdSinceOct1: b.heatComplaintsSeason,
+          // Ready-made sentences (lib/complaint-count.ts): copy them as written. The non-duplicate count leads.
+          last30DaysComplaintsSentence: complaintSentence(b.heatComplaints30d, b.heatComplaints30dNonDup, "in the last 30 days", complaintSource(b.complaintApartments30d, b.complaintBuildingWide30d)),
+          last30DaysLeadCount: leadCount(b.heatComplaints30d, b.heatComplaints30dNonDup),
+          heatOrHotWaterComplaintsToHpdSinceOct1IncludingDuplicates: b.heatComplaintsSeason,
           ofThoseNotFlaggedDuplicateByHpdSinceOct1: b.heatComplaintsSeasonNonDup,
+          sinceOct1ComplaintsSentence: complaintSentence(b.heatComplaintsSeason, b.heatComplaintsSeasonNonDup, "since October 1"),
+          sinceOct1LeadCount: leadCount(b.heatComplaintsSeason, b.heatComplaintsSeasonNonDup),
           priorWintersWithHeatOrHotWaterComplaintsOutOf5: b.repeatSeasons,
         }),
     ...(down.has("violations")
@@ -178,9 +183,10 @@ function isoDate(d?: string): string | undefined {
   const t = Date.parse(d);
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : undefined;
 }
-// Every non-duplicate count says who flagged the duplicates.
+// Old-pattern counts ("167 ... (72 not flagged as duplicates)") are rewritten whole to lead with the non-duplicate count;
+// any other "(N not flagged as duplicates)" says who flagged them.
 export function hpdDuplicates(t: string): string {
-  return t.replace(/not flagged as duplicates\)/g, "not flagged as duplicates by HPD)");
+  return leadWithNonDup(t);
 }
 
 export async function synthesize(args: {
@@ -256,7 +262,7 @@ BUILDING TYPE UNKNOWN: the check for whether this is NYCHA public housing did no
       : "";
   const owner = b?.owner;
   const to = b?.nycha ? "NYCHA property management for the development" : owner?.name ? `"To: ${owner.name}"${owner.headOfficer ? ` (you may add a line "Attn: ${owner.headOfficer}")` : ""}` : `"To the owner:"`;
-  const numbersRule = `- Numbers: cite complaint numbers with their exact meaning and say "heat or hot water", not just "heat". Pattern (N and M are placeholders; use this building's numbers from the city record): "N heat or hot water complaints to HPD in the last 30 days (M not flagged as duplicates by HPD)". Every non-duplicate count, in the explanation, text311 and demandLetter alike, ends "not flagged as duplicates by HPD". After the 30-day count, add the city record's whereLast30DayComplaintsCameFrom phrase exactly as written (for example "from 20 apartments and building-wide"); if it is empty, say nothing about where they came from. Never write "from 0 apartments" or "some of them building-wide". In text311 and demandLetter, cite only counts above zero: leave out any count that is zero (no "0 open violations"); only the explanation may say there are none. Cite violations as "open violations for failing to supply heat or hot water". Never add the "other heating-system" violations into that number. If buildingsOnTaxLot is more than 1, say the counts cover all buildings on the tax lot.`;
+  const numbersRule = `- Numbers: cite complaint numbers with their exact meaning and say "heat or hot water", not just "heat". Complaint counts lead with the number HPD did not flag as duplicates, with the total including duplicates as the detail. When you cite those counts, use the city record's last30DaysComplaintsSentence and sinceOct1ComplaintsSentence (for example "72 heat or hot water complaints to HPD in the last 30 days, not counting ones HPD flagged as duplicates (167 including duplicates), from 21 apartments and building-wide"). In English text, copy them exactly as written. In text written in another language, translate them faithfully and keep their order: the count HPD did not flag as duplicates first, then the total including duplicates, with HPD named as the one that flagged the duplicates. Never lead with the total including duplicates, and never change the numbers. Never write "from 0 apartments" or "some of them building-wide". In text311 and demandLetter, cite only counts above zero: leave out a complaint count whose lead count (last30DaysLeadCount, sinceOct1LeadCount) is zero, and any other count that is zero (no "0 open violations"); only the explanation may say there are none. Cite violations as "open violations for failing to supply heat or hot water". Never add the "other heating-system" violations into that number. If buildingsOnTaxLot is more than 1, say the counts cover all buildings on the tax lot.`;
   const packRules = `- Write explanation, text311, demandLetter and escalation in ${args.language}. Keep §27-2029 and numbers as is.
 ${numbersRule}
 - Time: the verdict was computed at ${v?.nowNYC ?? "an unknown time"} New York time. The text may be read later, so never write "right now", "currently", "at the moment", "tonight", "today", "this morning" or "it is night" (or the same in ${args.language}). ${v && !v.required ? `In the explanation, state the time instead: "${when}, ...".` : `State the time instead: "${when}, ...".`}${notRequiredRule}
@@ -273,7 +279,7 @@ ${JSON.stringify(compactLanes(lanes)).slice(0, 24000)}
 
 Rules:
 - rows: fact-check every web claim against the provided text. Drop anything not supported, anything about a different building/owner, and anything whose URL is not in the material. Prefer verbatim quotes. Tenant quotes must be copied exactly. Max 8 rows, most damning first. Keep each field short (quote <= 40 words). Write rows in English.
-- When a row cites a complaint count with duplicates removed, say "N not flagged as duplicates by HPD".
+- When a row cites a complaint count with duplicates removed, say "N, not counting ones HPD flagged as duplicates".
 - When a row cites any count (violations, complaints, cases, units), give the scope and date the source gives, e.g. "1,280 open violations of all kinds, per Bulwark, Nov 20, 2026". Never present a web count as a heat-only count unless the source says so.
 - Every row reports something a source states. Never write a row about what was not found ("No tenant reports", "No lawsuits found"); leave it out.
 - Labels are short and written in sentence case ("Tenant review", "Contempt motion"), not title case ("Tenant Review").
@@ -345,7 +351,9 @@ You MUST call the submit_report tool exactly once; do not answer in text.`;
   const urlOk = returned.filter((r) => typeof r?.url === "string" && known.has(normUrl(r.url) ?? "\u0000"));
   const notOwnerOnly = urlOk.filter((r) => !ownerOnlyRow(r));
   const notNotFound = notOwnerOnly.filter((r) => !notFoundRow(r));
-  const noUnit = notNotFound.filter((r) => !mentionsUnit(`${r.label ?? ""}\n${r.value ?? ""}\n${r.detail ?? ""}\n${r.sourceName ?? ""}`));
+  const noUnit0 = notNotFound.filter((r) => !mentionsUnit(`${r.label ?? ""}\n${r.value ?? ""}\n${r.detail ?? ""}\n${r.sourceName ?? ""}`));
+  // No owner on record in this run: only rows tied to this building's address (owner-level claims can't be checked).
+  const noUnit = mode === "rows" ? ownerScopeFilter(noUnit0.map((r) => ({ ...r, lane: tags.get(normUrl(r.url)!) ?? known.get(normUrl(r.url)!) })), args.building, lanes) : noUnit0;
   const rawRows: RawRow[] = noUnit
     .map((r, i) => ({
       id: `web-${i}`,
@@ -369,7 +377,7 @@ You MUST call the submit_report tool exactly once; do not answer in text.`;
   const rows = guarded.rows.map((r, i) => ({ ...r, id: `web-${i}` }));
   if (mode === "rows") {
     const docs = lanes.reduce((n, l) => n + (l.lane === "dossier" ? l.sources.length : l.docs.length), 0);
-    console.info(`[rows] lanes ${lanes.map((l) => l.lane).join(",")} docs ${docs}: model returned ${returned.length}, URL check ${urlOk.length}, owner-only filter ${notOwnerOnly.length}, not-found filter ${notNotFound.length}, unit filter ${noUnit.length}, name guard ${rows.length}`);
+    console.info(`[rows] lanes ${lanes.map((l) => l.lane).join(",")} docs ${docs}: model returned ${returned.length}, URL check ${urlOk.length}, owner-only filter ${notOwnerOnly.length}, not-found filter ${notNotFound.length}, unit filter ${noUnit0.length}, owner scope ${noUnit.length}, name guard ${rows.length}`);
   }
   const declared: DeclaredPerson[] = Array.isArray(out.peopleNamed) ? out.peopleNamed : [];
   const namedFields: NamedFields = {
