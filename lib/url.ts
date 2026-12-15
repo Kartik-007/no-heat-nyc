@@ -1,5 +1,10 @@
 // URL normalisation shared by the fact-check (lane tags, allowed URLs) and the web cache (duplicate rows).
 
+/** decodeURIComponent that never throws: a malformed "%" ("100%-no-heat") gives the text back as it is. */
+export function safeDecode(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
 /** Normalise a URL for an exact comparison: lower-case scheme and host, no "www.", no fragment, no tracking parameters, no trailing slash. */
 export function normUrl(u: string): string | null {
   try {
