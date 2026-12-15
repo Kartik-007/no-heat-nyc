@@ -1,6 +1,7 @@
 import type { BuildingRecord, Complaint, Geo, Owner, PortfolioBuilding, ReportRow } from "../types";
 import { freezeScore } from "../freeze-score";
 import { complaintSource } from "../complaint-source";
+import { complaintDetail, leadCount, portfolioDetail } from "../complaint-count";
 import { datasetUrl, makeBbl, q, soqlStrict, splitBbl } from "./socrata";
 import { floatingYM, nyMidnightDaysAgo, nySeasonStartYear } from "./time";
 
@@ -76,8 +77,8 @@ function complaintStats(list: HpdComplaint[][]) {
   return { total, nonDup, apartments: apts.size, buildingWide };
 }
 
-export function complaintDetail(st: { nonDup: number; apartments: number; buildingWide: boolean }) {
-  return [`${st.nonDup} not flagged as duplicates by HPD`, complaintSource(st.apartments, st.buildingWide)].filter(Boolean).join(" · ");
+export function complaintRowDetail(st: { total: number; nonDup: number; apartments: number; buildingWide: boolean }) {
+  return complaintDetail(st.total, st.nonDup, complaintSource(st.apartments, st.buildingWide));
 }
 
 export async function buildBuildingRecord(geo: Geo): Promise<BuildingRecord> {
@@ -239,10 +240,10 @@ export async function buildBuildingRecord(geo: Geo): Promise<BuildingRecord> {
   const hpdComplaintsUrl = hpdUrl ?? ds("ygpa-z7cr", `bbl='${bbl}' AND major_category='HEAT/HOT WATER'`);
   const withLot = (...parts: (string | undefined)[]) => [...parts, lotNote].filter(Boolean).join(" · ") || undefined;
   if (cq.ok) {
-    rows.push(cityRow("heat-30d", "Heat / hot water complaints to HPD, last 30 days", String(heatComplaints30d), "HPD Complaints", hpdComplaintsUrl,
-      withLot(heatComplaints30d ? complaintDetail(st30) : undefined), complaints[0]?.received_date));
-    rows.push(cityRow("heat-season", `Heat / hot water complaints to HPD since Oct 1, ${curSeason}`, String(heatComplaintsSeason), "HPD Complaints", hpdComplaintsUrl,
-      withLot(heatComplaintsSeason ? complaintDetail(stSeason) : undefined)));
+    rows.push(cityRow("heat-30d", "Heat / hot water complaints to HPD, last 30 days", String(leadCount(heatComplaints30d, st30.nonDup)), "HPD Complaints", hpdComplaintsUrl,
+      withLot(heatComplaints30d ? complaintRowDetail(st30) : undefined), complaints[0]?.received_date));
+    rows.push(cityRow("heat-season", `Heat / hot water complaints to HPD since Oct 1, ${curSeason}`, String(leadCount(heatComplaintsSeason, stSeason.nonDup)), "HPD Complaints", hpdComplaintsUrl,
+      withLot(heatComplaintsSeason ? complaintRowDetail(stSeason) : undefined)));
     rows.push(cityRow("repeat-seasons", "Prior winters with heat / hot water complaints (last 5)", `${repeatSeasons} of 5`, "HPD Complaints",
       ds("ygpa-z7cr", `bbl='${bbl}' AND major_category='HEAT/HOT WATER'`)));
   } else {
@@ -295,7 +296,7 @@ export async function buildBuildingRecord(geo: Geo): Promise<BuildingRecord> {
   } else if (portfolio && portfolio.length) {
     rows.push(cityRow("portfolio", "Other buildings, same owner name", portfolioCapped ? `at least ${portfolio.length}` : String(portfolio.length), "HPD Registrations",
       portfolioUrl,
-      `${portfolio.reduce((s, p) => s + p.heatComplaints30d, 0)} heat or hot water complaints to HPD in 30 days across ${portfolioCapped ? `the ${portfolio.length} checked` : "them"}`));
+      portfolioDetail(portfolio, !!portfolioCapped)));
   }
   if (scoreShown) {
     rows.push(cityRow("freeze-score", "Freeze Score", `${fs.score}/100`, "No Heat NYC (computed from HPD data)", hpdUrl ?? datasetUrl("ygpa-z7cr"),
@@ -370,8 +371,10 @@ async function getPortfolio(corporationName: string, excludeBbl: string, since30
   if (bldgs.size > PORTFOLIO_MAX) capped = true;
   const list = [...bldgs.values()].slice(0, PORTFOLIO_MAX);
   if (!list.length) return { list: [], capped };
-  const counts = await soqlStrict<{ bbl: string; n: string; lat: string; lng: string }>("ygpa-z7cr", {
-    $select: "bbl,count(distinct complaint_id) as n,max(latitude) as lat,max(longitude) as lng",
+  for (const p of list) p.heatComplaints30dNonDup = 0; // no row in the answer: no complaints
+  const counts = await soqlStrict<{ bbl: string; n: string; nd?: string; lat: string; lng: string }>("ygpa-z7cr", {
+    // nd: complaints with at least one problem row HPD did not flag as a duplicate (the rule complaintStats uses).
+    $select: "bbl,count(distinct complaint_id) as n,count(distinct case(upper(problem_duplicate_flag)='N', complaint_id)) as nd,max(latitude) as lat,max(longitude) as lng",
     $where: `bbl in (${list.map((p) => q(p.bbl)).join(",")}) AND major_category='HEAT/HOT WATER' AND received_date >= '${since30}'`,
     $group: "bbl",
     $limit: 100,
@@ -380,7 +383,10 @@ async function getPortfolio(corporationName: string, excludeBbl: string, since30
     const p = bldgs.get(c.bbl);
     if (!p) continue;
     p.heatComplaints30d = Number(c.n) || 0;
+    const nd = Number(c.nd);
+    p.heatComplaints30dNonDup = Number.isFinite(nd) && c.nd != null ? nd : undefined;
     if (Number(c.lat)) { p.lat = Number(c.lat); p.lng = Number(c.lng); }
   }
-  return { list: list.sort((a, b) => b.heatComplaints30d - a.heatComplaints30d), capped };
+  const lead = (p: PortfolioBuilding) => p.heatComplaints30dNonDup ?? p.heatComplaints30d;
+  return { list: list.sort((a, b) => lead(b) - lead(a) || b.heatComplaints30d - a.heatComplaints30d), capped };
 }
