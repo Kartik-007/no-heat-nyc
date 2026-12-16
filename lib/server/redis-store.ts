@@ -28,7 +28,8 @@
 //
 // Command counts (what Upstash bills): get, set, mget, setIfAbsent, decr, deleteIfEquals: 1 command each. incr: 3
 // commands (SET NX PX, INCR, PTTL) in one /multi-exec request (plus one PEXPIRE if a counter was found without expiry).
-// mgetBump: MGET + SET NX PX + INCR in one /multi-exec request (3 commands).
+// mgetBump: MGET + SET NX PX + INCR in one /multi-exec request (3 commands). bumpCounters (usage counts): one /pipeline
+// request for all its counters, 2 commands per counter with a TTL (SET NX PX, INCR) and 1 per counter without (INCR).
 import type { KV } from "./store";
 
 export const STORE_TIMEOUT_MS = 2000;
@@ -278,6 +279,16 @@ export class RedisKV implements KV {
     if (!keys.length) return [];
     if (!Array.isArray(r[0]) || r[0].length !== keys.length) this.fail("malformed");
     return (r[0] as unknown[]).map((x) => this.parse<T>(x));
+  }
+
+  async bumpCounters(items: { key: string; ttlMs?: number }[]): Promise<void> {
+    if (!items.length) return;
+    // Not a transaction and never retried: a lost or doubled usage count matters less than an extra request.
+    const cmds = items.flatMap(({ key, ttlMs }) => {
+      const k = this.k(key);
+      return ttlMs === undefined ? [["INCR", k]] : [["SET", k, "0", "NX", "PX", px(ttlMs)], ["INCR", k]];
+    });
+    await this.many("/pipeline", cmds, false);
   }
 
   async decr(key: string): Promise<void> {

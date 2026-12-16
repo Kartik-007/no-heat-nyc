@@ -243,6 +243,7 @@ export function AboutSheet() {
             <p>If you enter an apartment number or indoor temperature, they are sent to the AI model to write your complaint and letter.</p>
             <p>The map provider (OpenFreeMap, or Mapbox where configured) receives map-tile requests for the area around the building. The building&apos;s coordinates are sent to this site in the body of a request, not in a web address.</p>
             <p>Web findings about a building (not who asked) are kept in server memory for up to 24 hours; the demo building&apos;s are a saved recording. To limit abuse, a count of requests per network address is kept for up to a day. The hosting provider&apos;s logs may record requests.</p>
+            <p>To see how the site is used, it keeps plain counts (address checks per day and borough, action packs delivered, copy clicks) with no address or anything about who asked, and anonymous page-view statistics (Vercel Web Analytics, no cookies): the site&apos;s name but never the rest of the page address, the page that linked here as your browser reports it (usually just the site&apos;s name), and the browser, device type and country that Vercel derives from the request.</p>
           </S>
 
           <S title="Contact">

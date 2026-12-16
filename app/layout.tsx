@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Inter } from "next/font/google";
 import "./globals.css";
+import SiteAnalytics from "@/components/SiteAnalytics";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"] });
@@ -21,6 +22,9 @@ function siteUrl(): URL {
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
+  // Other sites, and this site's own pages (document.referrer, read by the page-view statistics), see only this site's
+  // origin, never a page address that could hold a typed address.
+  referrer: "strict-origin",
   title: "No Heat NYC: are you owed heat right now?",
   description: DESCRIPTION,
   openGraph: { type: "website", siteName: "No Heat NYC", title: SHARE_TITLE, description: DESCRIPTION, url: "/" },
@@ -34,7 +38,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${archivo.variable} h-full antialiased`}>
-      <body className="h-full">{children}</body>
+      <body className="h-full">
+        {children}
+        <SiteAnalytics />
+      </body>
     </html>
   );
 }

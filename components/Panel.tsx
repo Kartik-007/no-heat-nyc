@@ -13,6 +13,7 @@ import { dataDatesLine } from "@/lib/client/data-dates";
 import { displayName, sentenceCase } from "@/lib/client/name-style";
 import { plainDash } from "@/lib/client/plain-dash";
 import { displayAddress } from "@/lib/address";
+import { track } from "@/lib/client/track";
 
 // Plain source names for the grey tags in the progress list (the server sends short tool ids; an older recording too).
 const TOOL_NAME: Record<string, string> = {
@@ -573,9 +574,14 @@ function OwnerCard({ s }: { s: RunState }) {
   );
 }
 
-function CopyBtn({ text, selectTarget }: { text: string; selectTarget: React.RefObject<HTMLElement | null> }) {
+// The action pack whose copy was last counted (POST /api/track), by its 311 text and letter (the pack object itself is
+// re-created when notices change), so one pack counts at most once however often its parts are copied.
+let countedPack = "";
+
+function CopyBtn({ text, selectTarget, pack }: { text: string; selectTarget: React.RefObject<HTMLElement | null>; pack?: { text311?: string; demandLetter?: string } }) {
   const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const replaying = useContext(ReplayContext);
   const show = (st: "ok" | "fail", ms: number) => {
     setState(st);
     if (timer.current) clearTimeout(timer.current);
@@ -585,6 +591,12 @@ function CopyBtn({ text, selectTarget }: { text: string; selectTarget: React.Ref
     <button
       type="button"
       onClick={async () => {
+        // A count only, once per action pack however often its parts are copied; the recorded demo isn't counted.
+        const key = pack ? `${pack.text311 ?? ""}\u0000${pack.demandLetter ?? ""}` : "";
+        if (!replaying && key.length > 1 && key !== countedPack) {
+          countedPack = key;
+          track("pack.copy");
+        }
         try {
           if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
           await navigator.clipboard.writeText(text);
@@ -746,7 +758,7 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
               Open 311 ↗
             </a>
           )}
-          <CopyBtn text={text} selectTarget={contentRef} />
+          <CopyBtn text={text} selectTarget={contentRef} pack={s.pack} />
         </div>
       )}
     </Card>

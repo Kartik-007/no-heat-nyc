@@ -25,6 +25,8 @@ export default function App() {
   const [citywide, setCitywide] = useState<[number, number][] | null>(null);
   const [cityCount, setCityCount] = useState<number | null>(null);
   const [cityMeta, setCityMeta] = useState<{ count: number; windowDays: number; asOf: string; dataUpdatedAt?: string } | null>(null);
+  // Public "address checks" count (lib/server/usage.ts). Shown only from 100 up; nothing while loading or on error.
+  const [checked, setChecked] = useState<number | null>(null);
   const [nearby, setNearby] = useState<Complaint[]>([]);
   const [nearbyDown, setNearbyDown] = useState(false); // live run: the nearby complaints couldn't be loaded
   const [demo, setDemo] = useState(false);
@@ -81,6 +83,25 @@ export default function App() {
       if (g && q.get("demo") === "1") setAddress((a) => a || displayAddress(g.geo.label));
       return heroRef.current;
     });
+  }, []);
+
+  // The "address checks" count, fetched once when the browser is idle after the first paint, so it never competes
+  // with the map or a search. It sits on the About link's line and never wraps, so it can't move anything when it appears.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      loadJSON<{ addressChecks?: unknown }>("/api/count").then((r) => {
+        const n = r?.addressChecks;
+        if (!cancelled && typeof n === "number" && Number.isFinite(n) && n >= 100) setChecked(n);
+      }).catch(() => undefined);
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(load, { timeout: 4000 });
+      return () => { cancelled = true; w.cancelIdleCallback?.(id); };
+    }
+    const t = setTimeout(load, 1500);
+    return () => { cancelled = true; clearTimeout(t); };
   }, []);
 
   // Live runs use only live data: if /api/nearby fails, no dots and the legend says so. The recorded dots are for the replay.
@@ -403,6 +424,13 @@ export default function App() {
             {!mapDown && !nearbyDown && !!citywide?.length && <MapKey inline started={false} citywide nearby={0} nearbyDown={false} portfolio={0} />}
             <div className="mt-1 lg:mt-3">
               <AboutLink />
+              {/* Inline in the same line box at a smaller size, so the row keeps its height; never wraps, and left out
+                  on the narrowest phones where it might. */}
+              {checked != null && (
+                <span className="nh-in ml-2 hidden whitespace-nowrap text-[13px] text-[var(--mute)] min-[360px]:inline">
+                  · {checked.toLocaleString("en-US")} address checks
+                </span>
+              )}
             </div>
           </div>
         )}

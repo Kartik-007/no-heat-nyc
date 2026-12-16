@@ -5,6 +5,7 @@ import { geocodeMatch } from "@/lib/data";
 import { MSG_NONE, chooseBuilding, type GeoMatch } from "@/lib/data/geomatch";
 import { clientIp, limitFree, limitRun, tooManyResponse } from "@/lib/server/limits";
 import { MAX_BODY_BYTES, validateAgentBody } from "@/lib/server/validate";
+import { boroughEvent, countUsage, trackUsage } from "@/lib/server/usage";
 import type { AgentEvent, Geo } from "@/lib/types";
 
 // Covers the dossier lane (up to 110 s) plus its fact-check (up to 45 s) and the run before it.
@@ -61,6 +62,10 @@ export async function POST(request: Request) {
   // 3. Per-IP rate limit, counting only requests that got this far.
   const rl = await limitRun(ip, kv);
   if (!rl.ok) return tooManyResponse(rl);
+  // Usage count: one building checked (a matched building whose run is starting). Counts only, written after the
+  // response by after(); never awaited and never able to fail the request (lib/server/usage.ts).
+  const be = boroughEvent(geo.borough);
+  trackUsage(be ? ["search", be] : ["search"]);
 
   // Work that outlives the response: a lane that passed its time limit keeps running so its result can be cached.
   // A serverless host stops a function when its response ends unless the work is handed to `after()`, which waits
@@ -89,9 +94,15 @@ export async function POST(request: Request) {
   const stream = new ReadableStream({
     async start(controller) {
       let closed = false;
+      let packCounted = false;
       const emit = (e: AgentEvent) => {
         if (closed || request.signal.aborted) return;
-        try { controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { closed = true; }
+        try { controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { closed = true; return; }
+        // Usage count: an action pack reached the person. The write starts now (not awaited); the after() drain above waits for it.
+        if (e.type === "action_pack" && !packCounted) {
+          packCounted = true;
+          tasks.push(countUsage(["run"]));
+        }
       };
       try {
         await runAgent(v.req, emit, { geo, signal: request.signal, background: (p) => tasks.push(p), kv });
