@@ -4,9 +4,11 @@ import { clientIp, limitFree, tooManyResponse } from "@/lib/server/limits";
 import { todayCounts } from "@/lib/server/providers";
 import { readUsage } from "@/lib/server/usage";
 
-// GET /api/stats?days=30  (Authorization: Bearer <STATS_TOKEN>)  -> { days: [{ day, search, run, ... }], totals, today }
+// GET /api/stats?days=30  (Authorization: Bearer <STATS_TOKEN>)
+//   -> { days: [{ day, search, "search.<borough>", run, "pack.copy", providers, limits, outcomes, friction }], totals, today }
 // Private usage counts for the site's owner. 404 unless STATS_TOKEN is set (16+ characters); 401 without the right
-// token. Counts only: no addresses, tax lots or visitor data exist to return. `today` is /api/health's provider counts.
+// token. Counts only: no addresses, tax lots or visitor data exist to return. Each day row and `totals` have the same
+// grouped shape (lib/server/usage.ts UsageCounts). `today` is /api/health's short-lived provider counts.
 const MIN_TOKEN = 16;
 const sha = (s: string) => createHash("sha256").update(s).digest();
 

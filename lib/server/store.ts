@@ -32,11 +32,11 @@ export interface KV {
   /** The same store for repair writes (give-backs, lock release, saving paid results): retried, never skipped. */
   repair?(): KV;
   /**
-   * Add one to several counters in one round trip (one pipeline request on Redis), for best-effort usage counts.
-   * A counter with `ttlMs` gets that TTL when it is created (not extended later); one without never expires.
+   * Add `by` (default one) to several counters in one round trip (one pipeline request on Redis), for best-effort usage
+   * counts. A counter with `ttlMs` gets that TTL when it is created (not extended later); one without never expires.
    * Optional: callers fall back to `incr` per key where a store lacks it.
    */
-  bumpCounters?(items: { key: string; ttlMs?: number }[]): Promise<void>;
+  bumpCounters?(items: { key: string; ttlMs?: number; by?: number }[]): Promise<void>;
 }
 
 /** `kv`'s repair view if it has one (Redis), else `kv` itself. */
@@ -77,8 +77,13 @@ export class MemoryKV implements KV {
     e.value = (e.value as number) + 1;
     return { value: e.value as number, expiresAt: e.expiresAt };
   }
-  async bumpCounters(items: { key: string; ttlMs?: number }[]): Promise<void> {
-    for (const { key, ttlMs } of items) await this.incr(key, ttlMs ?? Number.POSITIVE_INFINITY);
+  async bumpCounters(items: { key: string; ttlMs?: number; by?: number }[]): Promise<void> {
+    for (const { key, ttlMs, by } of items) {
+      const n = Math.max(1, Math.floor(by ?? 1));
+      await this.incr(key, ttlMs ?? Number.POSITIVE_INFINITY);
+      const e = this.live(key);
+      if (e && n > 1) e.value = (e.value as number) + n - 1;
+    }
   }
   async mgetBump<T>(keys: string[], counterKey: string, ttlMs: number): Promise<(T | undefined)[]> {
     const r = await this.mget<T>(keys);

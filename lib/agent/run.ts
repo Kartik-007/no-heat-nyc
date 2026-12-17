@@ -31,6 +31,7 @@ import { MemoryKV, failover, memoryStore, repairKv, store, type KV } from "../se
 import { BudgetKV, StoreUnavailableError } from "../server/redis-store";
 import { giveBackPackRun, giveBackWebRun, nyDayKey, takePackRun, takeWebRun } from "../server/limits";
 import { guard, isRefusal, logUsage, newRunTally, pauses, pausesWith, ProviderPausedError, type Provider } from "../server/providers";
+import type { UsageSink } from "../server/usage";
 import { acquireWebLock, addRows, appendRows, cachedFrom, dropWebIfEmpty, isComplete, lanesToRetry, markLaneFailed, mergeLane, patchWeb, putWeb, readWeb, releaseWebLock, seedFor, shared, trackLane, uncheckedLanes, waitForOtherInstance, webKey, type CachedWeb, type WebBundle } from "../server/webcache";
 
 export type Emit = (e: AgentEvent) => void;
@@ -90,6 +91,9 @@ export type RunOptions = {
   background?: (p: Promise<unknown>) => void;
   // The request's store with its time budget already running (the route's rate-limit checks spend from it too).
   kv?: KV;
+  // Where this run's durable usage counts go (lib/server/usage.ts UsageTally; the route writes them once, after the
+  // response). Without it nothing is counted durably (scripts).
+  usage?: UsageSink;
 };
 
 /** Either pause flag set, or the store unreachable: no new Tavily calls (with the AI paused, web results could not be
@@ -127,7 +131,7 @@ export function sanitizeIndoorF(v: unknown): number | undefined {
 /** Taking the right to run a building's paid searches: the cross-instance lock, then the day's web slot. */
 type Claim = { ok: true; token: string } | { ok: false; why: "held" | "cap" | "store" };
 
-async function claimWeb(bbl: string, kv: KV, capDay: string, bg?: (p: Promise<unknown>) => void): Promise<Claim> {
+async function claimWeb(bbl: string, kv: KV, capDay: string, bg: ((p: Promise<unknown>) => void) | undefined, usage: UsageSink): Promise<Claim> {
   const token = randomUUID();
   // Released in the background, retried: also after a lock request whose answer was lost (it may have been set).
   const release = () => task(bg, "lock release", () => releaseWebLock(bbl, token, repairKv(kv)));
@@ -146,6 +150,7 @@ async function claimWeb(bbl: string, kv: KV, capDay: string, bg?: (p: Promise<un
   } catch {
     slot = undefined; // store failed: treated as paused (no paid work without a confirmed slot)
   }
+  if (slot !== undefined) usage.add(slot ? "cap.web.taken" : "cap.web.full", 1, capDay);
   if (slot) return { ok: true, token };
   release();
   return { ok: false, why: slot === undefined ? "store" : "cap" };
@@ -185,6 +190,7 @@ function startLaneJob(
   base?: WebBundle,
   only?: LaneId[],
   bg: (p: Promise<unknown>) => void = () => {},
+  usage: UsageSink = { add() {} }, // the creating run's counts (a slot given back is counted there)
 ): LaneJob {
   const started = slot.catch(() => false);
   const rk = repairKv(deps.kv); // repair writes: retried, never skipped after a store failure
@@ -266,6 +272,7 @@ function startLaneJob(
             if (lateDecides && refusedBy(err)) {
               // Every other lane was refused and this one, the last hope, was refused too: same as all refused at once.
               lateDecides = false;
+              usage.add("cap.web.returned", 1, capDay);
               await giveBackWebRun(deps.kv, capDay).catch((e) => logErr("give back", e));
               await dropWebIfEmpty(bbl, rk).catch((e) => logErr("drop entry", e));
               console.warn("[agent] web research refused for every lane (the last one late); slot given back, nothing cached");
@@ -357,6 +364,7 @@ function startLaneJob(
     if (refused.length && !succeeded && !failed.length && !pending.length && !late.length && !dossierStill) {
       // Every lane this job tried was refused or skipped by the pause switch: nothing was found and nothing is saved
       // (the building is tried again once the pause ends), and the day's web slot is given back (in the background).
+      usage.add("cap.web.returned", 1, capDay);
       task(repairBg, "give back web slot", () => giveBackWebRun(deps.kv, capDay));
       console.warn(`[agent] web research refused or paused for all ${refused.length} lanes; slot given back, nothing cached`);
       return base ?? { ...bundle, failed: [], pending: [] };
@@ -380,6 +388,7 @@ function startLaneJob(
       deferred = false;
       if (!r && refused.includes("dossier")) {
         // The dossier was refused too: the same as every lane refused in phase 1.
+        usage.add("cap.web.returned", 1, capDay);
         task(repairBg, "give back web slot", () => giveBackWebRun(deps.kv, capDay));
         console.warn(`[agent] web research refused or paused for all ${refused.length} lanes; slot given back, nothing cached`);
         return base ?? { ...b1, lanes: [], failed: [], pending: [] };
@@ -456,7 +465,8 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
   // refused while either flag is set; a Claude call while the AI flag is set.
   // The lanes' pause flags are read by run() right before each lane (webBlocked), so guard doesn't read them again.
   const web: Provider[] = [];
-  const tally = newRunTally(); // this run counts at most once toward the in-a-row rule per provider
+  const usage: UsageSink = opts.usage ?? { add() {} };
+  const tally = newRunTally(usage); // this run counts at most once toward the in-a-row rule per provider
   const deps: Deps = {
     data: opts.deps?.data ?? (await loadData()),
     lanes: {
@@ -544,7 +554,9 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
     const capDay = nyDayKey();
     // AI: one slot per run that will call Claude. Past the cap, no Claude call at all (template pack). A slot request
     // that fails counts as "store down" (whether it was counted can't be known; it is not given back, see README).
-    let aiOk = !storeDown && !paused.ai && (await orDown(takePackRun(deps.kv, capDay), false));
+    const packSlot = !storeDown && !paused.ai ? await orDown<boolean | undefined>(takePackRun(deps.kv, capDay), undefined) : undefined;
+    if (packSlot !== undefined) usage.add(packSlot ? "cap.pack.taken" : "cap.pack.full", 1, capDay);
+    let aiOk = packSlot === true;
     let hit: CachedWeb | undefined = opts.fresh || storeDown ? undefined : cachedFrom(bbl, start.extra[0], deps.kv);
     if (storeDown) {
       aiOk = false;
@@ -554,10 +566,15 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
       deps.kv = new MemoryKV();
     }
     const blocked = storeDown || !!(paused.web || paused.ai);
+    // A run that starts with research paused: the store can't be reached, or a provider's pause flag is on.
+    if (storeDown) usage.add("run.paused.store");
+    else if (paused.web || paused.ai) usage.add("run.paused.provider");
     let pausedNotice = blocked ? WEB_RESEARCH_PAUSED_NOTICE : WEB_PAUSED_NOTICE;
     let cached: WebBundle | undefined = hit?.bundle;
     let webNotice: string | undefined;
     let job: LaneJob | undefined;
+    let ownJob = false; // this run started the job (and took its web slot); false when it joined another run's job
+    let waited = false; // waited for another instance's saved research
     const ctxNow = (): Ctx => {
       const o = building?.owner;
       return { address, owner: o?.name, headOfficer: o?.headOfficer, borough: geo.borough, businessAddress: o?.businessAddress };
@@ -577,8 +594,9 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
     } else if (aiOk && (!hit || retry.length)) {
       const base = hit && retry.length ? hit.bundle : undefined;
       // The lock and the slot are taken inside the job (no await here), so runs in this process still join it.
-      const claim = claimWeb(bbl, deps.kv, capDay, repairBg);
-      const j = startLaneJob(bbl, claim.then((c) => c.ok), capDay, ctxP, ownerCtxP, warmP.then(() => warmDataset), deps, base, base ? retry : undefined, opts.background);
+      const claim = claimWeb(bbl, deps.kv, capDay, repairBg, usage);
+      const j = startLaneJob(bbl, claim.then((c) => c.ok), capDay, ctxP, ownerCtxP, warmP.then(() => warmDataset), deps, base, base ? retry : undefined, opts.background, usage);
+      ownJob = true;
       j.claim = claim;
       const lockKv = repairKv(deps.kv);
       // The lock is released once every lane has settled and the bundle is saved (not held across the 24-hour cache);
@@ -593,16 +611,20 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
       jobs.set(bbl, job);
     }
     const claim = job?.claim ? await job.claim : undefined;
+    // The store failed while taking the building's lock or web slot (a run that started with it down is counted above).
+    if (claim && !claim.ok && claim.why === "store" && !storeDown) usage.add("run.paused.store");
     if (job && !(await job.started) && claim && !claim.ok && claim.why === "held") {
       // Another instance is searching this building right now: wait for its saved research instead of paying again.
       emit({ type: "step", label: "Another search for this building is running; waiting for its results", tool: "cache" });
       const j = job;
       const b = await (j.remote ??= waitForOtherInstance(bbl, deps.kv));
-      if (b) hit = { bundle: b, from: "cache" };
+      if (b) { hit = { bundle: b, from: "cache" }; waited = true; }
       cached = hit?.bundle;
     }
     if (job && (await job.started)) {
       cached = undefined;
+      // Where this run's web findings come from (one web.* per run): its own paid searches, or another run's.
+      usage.add(!ownJob ? "web.joined" : job.kind === "retry" ? "web.retry" : "web.fresh");
       emit({
         type: "step",
         label: job.kind === "retry" ? "Using saved web research and retrying what failed earlier" : "Searching the live web",
@@ -611,6 +633,7 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
       job.subscribe(emit);
     } else {
       job = undefined; // no web slot left today: nothing was started
+      usage.add(!hit ? "web.none" : hit.from === "seed" ? "web.seed" : waited ? "web.joined" : "web.cache");
       if (hit) {
         const at = hit.from === "seed" ? hit.recordedAt! : hit.bundle.savedAt;
         emit({
@@ -663,11 +686,13 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
           }
         } catch (e) {
           logErr("pack", e);
+          usage.add("pack.claude_failed");
           // Refused by Anthropic (or paused meanwhile): nothing was written, so the run's AI slot is given back.
           if (refusedBy(e)) {
             // The slot is given back, so this run makes no further Claude call (fact-check, owner lookup) either.
             aiOk = false;
             pausedNotice = WEB_RESEARCH_PAUSED_NOTICE;
+            usage.add("cap.pack.returned", 1, capDay);
             task(repairBg, "give back AI slot", () => giveBackPackRun(deps.kv, capDay));
           }
           pack = template(templateNotice(language));

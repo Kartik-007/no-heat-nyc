@@ -10,6 +10,8 @@
 import { repairKv, store, type KV } from "./store";
 import { StoreUnavailableError } from "./redis-store";
 import { limits, nyDayKey } from "./limits";
+import { ERROR_LABELS, KNOWN_STATUS } from "./provider-labels";
+import type { UsageEvent, UsageSink } from "./usage";
 
 export type Provider = "tavily" | "claude";
 /** billing / auth / quota: the provider is refusing us (long pause). rate: a burst limit (short pause).
@@ -96,7 +98,7 @@ export function classifyProviderError(provider: Provider, err: unknown): { cls: 
     if (name === "APIConnectionError" || NETWORK_RE.test(text)) return { cls: "transient", label: "network" };
     return { cls: "other", label: "other" };
   }
-  const label = KNOWN_STATUS.includes(String(status)) ? String(status) : status >= 500 ? "5xx" : status >= 400 ? "4xx" : "other";
+  const label = (KNOWN_STATUS as readonly string[]).includes(String(status)) ? String(status) : status >= 500 ? "5xx" : status >= 400 ? "4xx" : "other";
   if (name === "TavilyKeylessLimitError") return { cls: "quota", label };
   if (status === 401 || status === 403) return { cls: "auth", label };
   if (status === 402) return { cls: "billing", label };
@@ -116,8 +118,6 @@ export function isRefusal(provider: Provider, err: unknown): boolean {
   return c === "billing" || c === "auth" || c === "quota" || c === "rate";
 }
 
-const KNOWN_STATUS = ["400", "401", "402", "403", "404", "408", "413", "429", "432", "433", "500", "502", "503", "504", "529"];
-const ERROR_LABELS = [...KNOWN_STATUS, "4xx", "5xx", "timeout", "network", "stream", "keyless", "nokey", "other"];
 
 // ---------- Pause flags ----------
 
@@ -149,18 +149,19 @@ export async function pauses(kv: KV = store, now = Date.now()): Promise<{ web?: 
   return { web: live(w), ai: live(a) };
 }
 
-/** Pause a provider for `ms`, keeping a longer pause that is already set. */
-async function setPause(p: Provider, ms: number, cls: FailureClass, kv: KV) {
-  if (ms <= 0) return;
+/** Pause a provider for `ms`, keeping a longer pause that is already set. True if a new pause started (none was on). */
+async function setPause(p: Provider, ms: number, cls: FailureClass, kv: KV): Promise<boolean> {
+  if (ms <= 0) return false;
   const now = Date.now();
   const until = now + ms;
   const cur = await kv.get<Pause>(pauseKey(p));
   const active = cur && cur.until > now ? cur : undefined;
-  if (active && active.until >= until) return;
+  if (active && active.until >= until) return false;
   await kv.set<Pause>(pauseKey(p), { until, cls }, ms);
   // Logged when a pause starts, or when it gets meaningfully longer (a refusal during a rate-limit pause), not on
   // every failure that extends it by seconds.
   if (!active || until - active.until >= Math.max(MINUTE, ms / 4)) console.warn(`[breaker] ${p} paused for ${Math.round(ms / MINUTE)} min (${cls})`);
+  return !active;
 }
 
 // ---------- Daily counters (New York day) ----------
@@ -173,9 +174,10 @@ export function countCall(p: Provider, kv: KV = store) {
   return bump(p === "tavily" ? "tavily.lane" : "claude.call", kv);
 }
 
-/** One run's share of the in-a-row rule: a run counts at most one transient failure per provider. */
-export type RunTally = { transient: Set<Provider> };
-export const newRunTally = (): RunTally => ({ transient: new Set() });
+/** One run's share of the in-a-row rule: a run counts at most one transient failure per provider. `usage`: where the
+ * run's durable counts go (calls, errors, pauses started; lib/server/usage.ts), written once at the end of the run. */
+export type RunTally = { transient: Set<Provider>; usage?: UsageSink };
+export const newRunTally = (usage?: UsageSink): RunTally => ({ transient: new Set(), usage });
 
 /** Record a provider failure: count it, and set the pause flag if it calls for one. Never throws.
  * With `tally`, a run whose calls all fail the same way (five searches hitting one outage) counts once toward
@@ -183,20 +185,23 @@ export const newRunTally = (): RunTally => ({ transient: new Set() });
 export async function recordFailure(p: Provider, err: unknown, kv: KV = store, tally?: RunTally): Promise<FailureClass> {
   const { cls, label } = classifyProviderError(p, err);
   if (label === "paused") return cls;
+  tally?.usage?.add(`err.${p}.${label}` as UsageEvent); // durable twin of the counter below (counts only)
   try {
     await bump(`err.${p}.${label}`, kv);
     console.warn(`[provider] ${p} failed: ${label} (${cls})`); // status class only: no message, body or address
     const b = breakerLimits();
-    if (cls === "billing" || cls === "auth" || cls === "quota") await setPause(p, b.longMs, cls, kv);
-    else if (cls === "rate") await setPause(p, b.shortMs, cls, kv);
+    let started = false;
+    if (cls === "billing" || cls === "auth" || cls === "quota") started = await setPause(p, b.longMs, cls, kv);
+    else if (cls === "rate") started = await setPause(p, b.shortMs, cls, kv);
     else if (cls === "transient" && b.failsInRow > 0 && !tally?.transient.has(p)) {
       tally?.transient.add(p);
       const n = await kv.incr(failsKey(p), 10 * MINUTE);
       if (n.value >= b.failsInRow) {
         await kv.set(failsKey(p), 0, MINUTE);
-        await setPause(p, b.shortMs, cls, kv);
+        started = await setPause(p, b.shortMs, cls, kv);
       }
     }
+    if (started) tally?.usage?.add(p === "tavily" ? "pause.tavily" : "pause.claude");
   } catch {
     // counting must never break a run
   }
@@ -246,6 +251,8 @@ export function guard<A extends unknown[], R>(p: Provider, fn: (...a: A) => Prom
       repairKv(kv).decr(ck).catch(() => undefined); // not called after all: uncount it
       throw new ProviderPausedError(hit);
     }
+    // The call is made: its durable count, the twin of the day counter raised above (counts only).
+    tally?.usage?.add(p === "tavily" ? "tavily.lane" : "claude.call");
     const failsBefore = Number(vals[blockedBy.length] ?? 0) || 0;
     try {
       const r = await fn(...a);

@@ -29,7 +29,7 @@
 // Command counts (what Upstash bills): get, set, mget, setIfAbsent, decr, deleteIfEquals: 1 command each. incr: 3
 // commands (SET NX PX, INCR, PTTL) in one /multi-exec request (plus one PEXPIRE if a counter was found without expiry).
 // mgetBump: MGET + SET NX PX + INCR in one /multi-exec request (3 commands). bumpCounters (usage counts): one /pipeline
-// request for all its counters, 2 commands per counter with a TTL (SET NX PX, INCR) and 1 per counter without (INCR).
+// request for all its counters, 2 commands per counter with a TTL (SET NX PX, INCR or INCRBY) and 1 per counter without.
 import type { KV } from "./store";
 
 export const STORE_TIMEOUT_MS = 2000;
@@ -127,10 +127,23 @@ const REFUSED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EHOSTUNREACH
 export class RedisKV implements KV {
   readonly kind = "redis";
   private h: Health;
+  private usage?: RedisKV;
 
-  constructor(private o: RedisKVOptions, private repairing = false, shared?: Health) {
+  /** `isolated`: the usage-counter view (see usageView): its own Health, never starts a skip window, logs nothing. */
+  constructor(private o: RedisKVOptions, private repairing = false, shared?: Health, private isolated = false) {
     this.o = { ...o, url: o.url.replace(/\/+$/, "") };
     this.h = shared ?? { skipUntil: 0, burst: 0, labels: new Map() };
+  }
+
+  /**
+   * The same database, prefix and credentials for best-effort usage counters and the stats read (lib/server/usage.ts),
+   * with its own failure bookkeeping: a slow or failed counter write never opens the shared skip window (so real
+   * requests don't see the store as down because of it), and the skip window never blocks a counter write. No log
+   * lines (usage.ts logs once per process). No retries, as before.
+   */
+  usageView(): KV {
+    if (this.isolated) return this;
+    return (this.usage ??= new RedisKV(this.o, false, undefined, true));
   }
 
   /** Which database and prefix this is (for in-process caches keyed per store; never logged). */
@@ -148,6 +161,7 @@ export class RedisKV implements KV {
   }
 
   private fail(label: string): never {
+    if (this.isolated) throw new StoreUnavailableError(label);
     const first = this.h.burst === 0;
     this.h.burst++;
     this.h.labels.set(label, (this.h.labels.get(label) ?? 0) + 1);
@@ -166,7 +180,7 @@ export class RedisKV implements KV {
 
   /** One HTTP request, its answer checked by `check`. */
   private async attempt<R>(path: "" | "/pipeline" | "/multi-exec", body: unknown, check: (j: unknown) => R): Promise<R> {
-    if (!this.repairing && Date.now() < this.h.skipUntil) this.fail("skipped");
+    if (!this.repairing && !this.isolated && Date.now() < this.h.skipUntil) this.fail("skipped");
     let res: Response;
     try {
       res = await (this.o.fetch ?? fetch)(this.o.url + path, {
@@ -281,12 +295,14 @@ export class RedisKV implements KV {
     return (r[0] as unknown[]).map((x) => this.parse<T>(x));
   }
 
-  async bumpCounters(items: { key: string; ttlMs?: number }[]): Promise<void> {
+  async bumpCounters(items: { key: string; ttlMs?: number; by?: number }[]): Promise<void> {
     if (!items.length) return;
     // Not a transaction and never retried: a lost or doubled usage count matters less than an extra request.
-    const cmds = items.flatMap(({ key, ttlMs }) => {
+    const cmds = items.flatMap(({ key, ttlMs, by }) => {
       const k = this.k(key);
-      return ttlMs === undefined ? [["INCR", k]] : [["SET", k, "0", "NX", "PX", px(ttlMs)], ["INCR", k]];
+      const n = Math.max(1, Math.floor(by ?? 1));
+      const add = n === 1 ? ["INCR", k] : ["INCRBY", k, String(n)];
+      return ttlMs === undefined ? [add] : [["SET", k, "0", "NX", "PX", px(ttlMs)], add];
     });
     await this.many("/pipeline", cmds, false);
   }

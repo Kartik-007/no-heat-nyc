@@ -3,6 +3,10 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { failover, memoryStore, repairKv, store, type KV } from "./store";
 import { redisEnv } from "./redis-store";
+import { nyDayKey } from "./nyday";
+import { countLater } from "./usage";
+
+export { nyDayKey };
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -141,6 +145,7 @@ async function limitRunOn(ip: string, kv: KV): Promise<LimitResult> {
     throw e;
   }
   if (d.value > l.runsPerDay || h.value > l.runsPerHour) {
+    countLater("ratelimit.run"); // counts only, batched per instance (lib/server/usage.ts); never on the response path
     const r = repairKv(kv);
     await Promise.all([r.decr(hk).catch(() => undefined), r.decr(dk).catch(() => undefined)]);
     return tooMany(d.value > l.runsPerDay ? d.expiresAt : h.expiresAt);
@@ -155,6 +160,7 @@ export async function limitFree(ip: string, kv: KV = store): Promise<LimitResult
   const k = `rl:free:${visitorId(ip)}`;
   const m = await kv.incr(k, MINUTE);
   if (m.value > limits().freePerMinute) {
+    countLater("ratelimit.free"); // counts only, batched per instance (lib/server/usage.ts); never on the response path
     await kv.decr(k).catch(() => undefined);
     return tooMany(m.expiresAt);
   }
@@ -166,10 +172,6 @@ export function tooManyResponse(r: Extract<LimitResult, { ok: false }>) {
 }
 
 // --- Global daily caps (New York calendar day) ---
-
-export function nyDayKey(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now); // YYYY-MM-DD
-}
 
 /** Count one run against a daily cap; false once the cap for `day` (New York date, default today) is used up. */
 async function takeDaily(name: "web" | "pack", cap: number, kv: KV, day = nyDayKey()): Promise<boolean> {
