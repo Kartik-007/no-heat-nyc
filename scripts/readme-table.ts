@@ -1,4 +1,4 @@
-// Writes the demo-building table in README.md from the recorded files (public/data/hero-building.json and the
+// Writes the demo-building table in docs/DETAILS.md from the recorded files (public/data/hero-building.json and the
 // recording time in public/data/hero-events.json), between the demo-table markers. Called by the recorder after
 // each recording; can also be run on its own: npx tsx scripts/readme-table.ts
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,14 +30,14 @@ export function demoTable(b: BuildingRecord, recordedAt?: number): string {
   return lines.join("\n");
 }
 
-/** Replace the table between the markers in README.md. Returns true if the README changed. */
-export function updateReadmeTable(readme = "README.md", buildingFile = "public/data/hero-building.json", eventsFile = "public/data/hero-events.json"): boolean {
+/** Replace the table between the markers in docs/DETAILS.md. Returns true if the file changed. */
+export function updateReadmeTable(readme = "docs/DETAILS.md", buildingFile = "public/data/hero-building.json", eventsFile = "public/data/hero-events.json"): boolean {
   const b = JSON.parse(readFileSync(buildingFile, "utf8")) as BuildingRecord;
   let at: number | undefined;
   try { at = recordingStart(JSON.parse(readFileSync(eventsFile, "utf8")) as Recorded); } catch { at = undefined; }
   const text = readFileSync(readme, "utf8");
   const i = text.indexOf(START), j = text.indexOf(END);
-  if (i < 0 || j < i) throw new Error("README demo-table markers not found");
+  if (i < 0 || j < i) throw new Error("docs/DETAILS.md demo-table markers not found");
   const next = `${text.slice(0, i + START.length)}\n${demoTable(b, at)}\n${text.slice(j)}`;
   if (next === text) return false;
   writeFileSync(readme, next);
@@ -45,5 +45,5 @@ export function updateReadmeTable(readme = "README.md", buildingFile = "public/d
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  console.log(updateReadmeTable() ? "README demo table updated" : "README demo table already current");
+  console.log(updateReadmeTable() ? "docs/DETAILS.md demo table updated" : "docs/DETAILS.md demo table already current");
 }

@@ -6,7 +6,7 @@
 //                                  Committed to a public repository, so no raw web material goes in it.
 //   public/data/hero-building.json fallback city record (used only if the replay file is missing)
 //   public/data/hero-nearby.json   map dots for the replay (7 days, 1.5 km, same as live)
-//   README.md                      the demo-building table between the demo-table markers (scripts/readme-table.ts)
+//   docs/DETAILS.md                the demo-building table between the demo-table markers (scripts/readme-table.ts)
 // Recorded with no apartment and no indoor temperature, in English.
 // Run: npx tsx --env-file=.env scripts/agent-record-hero.ts ["address"]
 // Re-record at night (10 PM to 6 AM New York time) to show the 62°F night rule in the replay.
