@@ -9,7 +9,7 @@ export const ht: Messages = {
   "p.running": "Ap fèt",
   "p.finished": "Fini",
   "link.newTab": "ap louvri nan yon nouvo onglè",
-  "disp.title": "Aksesibilite",
+  "disp.title": "Reglaj",
   "disp.text": "Pi gwo tèks",
   "disp.contrast": "Gwo kontras",
   "disp.motion": "Mwens mouvman",

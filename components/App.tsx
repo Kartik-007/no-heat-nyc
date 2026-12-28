@@ -10,7 +10,7 @@ import Panel, { verdictWords } from "./Panel";
 import AboutLink, { AboutSheet, openAbout } from "./About";
 import MapKey from "./MapKey";
 import { DisplayMenu, useDisplay } from "./Display";
-import { LanguageProvider, LanguageSelect, rich, useSite } from "./I18n";
+import { LanguageProvider, rich, useSite } from "./I18n";
 import { displayAddress } from "@/lib/address";
 
 const Map = dynamic(() => import("./Map"), { ssr: false });
@@ -274,15 +274,14 @@ function Site() {
 
       {/* top bar */}
       <header className="z-20 bg-[var(--bg)] px-4 pb-3 pt-3 lg:absolute lg:inset-x-0 lg:top-0 lg:bg-transparent lg:bg-gradient-to-b lg:from-[#0b1320f2] lg:via-[#0b1320b0] lg:to-transparent lg:px-5 lg:pb-8 lg:pt-4">
-        <div className="flex flex-wrap items-center gap-2 min-[360px]:gap-3">
+        <div className="relative flex flex-wrap items-center gap-2 min-[360px]:gap-3">
           {/* A plain link on purpose: loading the page again clears the report. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className="nh-logo font-display mr-auto max-lg:order-[-3] text-[1.1875rem] leading-none min-[360px]:text-[1.5rem] lg:mr-2">
+          <a href="/" className="font-display mr-auto max-lg:order-[-3] text-[1.1875rem] leading-none min-[360px]:text-[1.5rem] lg:mr-2">
             No Heat <span className="text-[var(--red)]">NYC</span>
           </a>
-          {/* Outside the address form, and before it: it changes the site's words, not the check. */}
-          <LanguageSelect className="max-lg:order-[-2] max-[359px]:w-[5.375rem]" />
-          <DisplayMenu className="max-lg:order-[-1]" />
+          {/* Site language and display settings. Outside the address form, and before it: they change the site, not the check. */}
+          <DisplayMenu className="max-lg:order-[-2]" />
           <form
             className="w-full lg:w-auto lg:min-w-[320px] lg:flex-1"
             noValidate
@@ -346,14 +345,14 @@ function Site() {
               </button>
             </div>
           </form>
-          {/* On a phone the "About and method" links under the headline and the report open the same sheet. */}
+          {/* After the form fields in the document (and in tab order); on a phone it is drawn next to the wordmark. */}
           <button
             type="button"
             onClick={() => openAbout()}
-            className="nh-how hidden items-center gap-1.5 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-3 text-[0.8125rem] text-[var(--ice)] hover:border-[var(--ice)] lg:inline-flex lg:min-h-10"
+            className="nh-how inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-3 text-[0.8125rem] text-[var(--ice)] hover:border-[var(--ice)] max-lg:order-[-1] lg:min-h-10"
           >
             <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[0.75rem] font-bold leading-none">?</span>
-            <span className="max-xl:sr-only">{t("how")}</span>
+            <span className="max-sm:sr-only lg:max-xl:sr-only">{t("how")}</span>
           </button>
           {needAddress && (
             <p id="need-address" role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">

@@ -9,7 +9,7 @@ export const zh: Messages = {
   "p.running": "进行中",
   "p.finished": "已完成",
   "link.newTab": "在新标签页中打开",
-  "disp.title": "无障碍",
+  "disp.title": "设置",
   "disp.text": "放大文字",
   "disp.contrast": "高对比度",
   "disp.motion": "减少动态效果",

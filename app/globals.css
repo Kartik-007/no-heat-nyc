@@ -17,7 +17,7 @@
   --glass: #0b1320e6; /* small panels over the map */
 }
 
-/* The Accessibility menu (components/Display.tsx). Text sizes and spacing are in rem, so this scales the page. */
+/* The Settings menu (components/Display.tsx). Text sizes and spacing are in rem, so this scales the page. */
 :root[data-text="large"] { font-size: 120%; }
 /* Room for the address field when text is large; the "About and method" links open the same sheet. */
 @media (max-width: 1535px) {
@@ -27,9 +27,6 @@
 @media (min-width: 1024px) and (max-width: 1279px) {
   :root[data-text="large"] { --head: 9.5rem; }
   :root[data-text="large"] header form { order: 1; flex: none; width: 100%; }
-}
-@media (max-width: 479px) {
-  :root[data-text="large"] .nh-logo { width: 100%; }
 }
 :root[data-contrast="high"] {
   --bg: #000;
@@ -53,6 +50,20 @@
 .nh-inset:focus-visible { outline-offset: -3px; } /* where the parent would cut the ring off */
 .maplibregl-canvas:focus-visible, .mapboxgl-canvas:focus-visible { outline-offset: -4px; }
 .nh-on-red:focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+/* Settings and About: a full screen of their own on a phone, with the title and Close always in view. */
+.nh-sheet:not(:modal) .nh-sheet-close { display: none; }
+@media (max-width: 639px), (max-height: 480px) and (max-width: 1023px) {
+  .nh-sheet:modal { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .nh-sheet:modal .nh-sheet-head { position: sticky; top: 0; z-index: 1; margin: 0 -1.25rem; padding: .75rem 1.25rem; background: var(--card); border-bottom: 1px solid var(--line); }
+  #about-freeze { scroll-margin-top: 5rem; }
+  #display-menu:modal { padding: 0 1.25rem 1.25rem; }
+  #display-menu:modal .nh-sheet-title { font-family: var(--font-display); font-weight: 800; font-stretch: 112%; font-size: 1.375rem; }
+  #display-menu:modal label { min-height: 3.5rem; font-size: 1rem; }
+  #display-menu:modal .nh-sheet-head + label { border-top: 0; }
+  #about-body { padding-top: 0; }
+  html:has(.nh-sheet:modal) { overflow: hidden; }
+}
 
 /* An on/off switch (a checkbox underneath). The knob's side shows the state, not only the color. */
 .nh-switch { appearance: none; flex: none; position: relative; width: 2.75rem; height: 1.5rem; border: 2px solid var(--edge); border-radius: 99px; cursor: pointer; transition: background .15s, border-color .15s; }
@@ -113,7 +124,7 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 /* Extra letter spacing breaks up joined Bengali letters and looks wrong between Chinese characters. */
 :lang(bn) *, :lang(zh) * { letter-spacing: normal !important; }
 
-/* Reduce motion: the Accessibility menu's choice, or the device's until the page has read it. */
+/* Reduce motion: the Settings menu's choice, or the device's until the page has read it. */
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion]) *, :root:not([data-motion]) *::before, :root:not([data-motion]) *::after { animation: none !important; transition: none !important; }

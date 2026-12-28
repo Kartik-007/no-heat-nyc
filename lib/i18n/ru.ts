@@ -9,7 +9,7 @@ export const ru: Messages = {
   "p.running": "Выполняется",
   "p.finished": "Готово",
   "link.newTab": "откроется в новой вкладке",
-  "disp.title": "Доступность",
+  "disp.title": "Настройки",
   "disp.text": "Крупный текст",
   "disp.contrast": "Высокий контраст",
   "disp.motion": "Меньше движения",

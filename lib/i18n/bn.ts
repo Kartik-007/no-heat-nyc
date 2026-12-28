@@ -9,7 +9,7 @@ export const bn: Messages = {
   "p.running": "চলছে",
   "p.finished": "সম্পন্ন",
   "link.newTab": "নতুন ট্যাবে খোলে",
-  "disp.title": "অ্যাক্সেসিবিলিটি",
+  "disp.title": "সেটিংস",
   "disp.text": "বড় লেখা",
   "disp.contrast": "বেশি কনট্রাস্ট",
   "disp.motion": "নড়াচড়া কমান",

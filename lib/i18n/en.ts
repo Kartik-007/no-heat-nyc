@@ -11,7 +11,7 @@ export const en = {
   "p.running": "In progress",
   "p.finished": "Done",
   "link.newTab": "opens in a new tab",
-  "disp.title": "Accessibility",
+  "disp.title": "Settings",
   "disp.text": "Larger text",
   "disp.contrast": "High contrast",
   "disp.motion": "Reduce motion",

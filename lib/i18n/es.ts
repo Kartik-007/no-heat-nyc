@@ -9,7 +9,7 @@ export const es: Messages = {
   "p.running": "En curso",
   "p.finished": "Listo",
   "link.newTab": "se abre en una pestaña nueva",
-  "disp.title": "Accesibilidad",
+  "disp.title": "Ajustes",
   "disp.text": "Texto más grande",
   "disp.contrast": "Alto contraste",
   "disp.motion": "Reducir movimiento",

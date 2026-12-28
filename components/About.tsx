@@ -132,10 +132,10 @@ export function AboutSheet() {
             first.focus();
           }
         }}
-        className="m-auto max-h-[88dvh] w-[calc(100%-24px)] max-w-[640px] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--card)] p-0 text-[var(--ink)] backdrop:bg-black/60"
+        className="nh-sheet m-auto max-h-[88dvh] w-[calc(100%-24px)] max-w-[640px] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--card)] p-0 text-[var(--ink)] backdrop:bg-black/60"
       >
-        <div className="p-5">
-          <div className="flex items-start justify-between gap-3">
+        <div id="about-body" className="p-5">
+          <div className="nh-sheet-head flex items-center justify-between gap-3">
             <h2 id="about-title" className="font-display text-[1.375rem] leading-tight">
               {rich(t("ab.title"))}
             </h2>
@@ -143,7 +143,7 @@ export function AboutSheet() {
               type="button"
               autoFocus
               onClick={() => ref.current?.close()}
-              className="min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-3 text-[0.875rem] hover:border-[var(--ice)]"
+              className="nh-sheet-close min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-3 text-[0.875rem] hover:border-[var(--ice)]"
             >
               {t("ab.close")}
             </button>

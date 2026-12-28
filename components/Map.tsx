@@ -232,7 +232,7 @@ export default function Map({ name, describedBy, reduceMotion, citywide, nearby,
   useEffect(() => {
     reduceRef.current = reduceMotion;
   }, [reduceMotion]);
-  // "essential": the map library doesn't check the device's motion setting itself; the Accessibility menu already has.
+  // "essential": the map library doesn't check the device's motion setting itself; the Settings menu already has.
   const goTo = (camera: AnyMap) => {
     if (reduceRef.current) mapRef.current.jumpTo(camera);
     else mapRef.current.flyTo({ ...camera, essential: true });
