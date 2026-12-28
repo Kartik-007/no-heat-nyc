@@ -16,6 +16,7 @@ import { displayAddress } from "@/lib/address";
 import { track } from "@/lib/client/track";
 import type { MessageKey } from "@/lib/i18n/en";
 import type { Translator } from "@/lib/i18n/core";
+import { useDisplay } from "./Display";
 import Ext from "./Ext";
 import { rich, useSite } from "./I18n";
 
@@ -532,6 +533,7 @@ function hostOf(url: string) {
 }
 
 function OwnerCard({ s }: { s: RunState }) {
+  const mapHidden = useDisplay().map;
   const { t, text, num } = useSite();
   const b = s.building!;
   const o = b.owner;
@@ -589,7 +591,7 @@ function OwnerCard({ s }: { s: RunState }) {
       {!!b.portfolio?.length && (
         <>
           <div className="mb-1 text-[0.8125rem] text-[var(--mute)]">
-            {t(b.portfolioCapped ? "o.othersCapped" : "o.others", { n: b.portfolio.length })} · {text(portfolioDetail(b.portfolio, !!b.portfolioCapped))} <span className="text-[0.75rem]">{t("o.gold")}</span>
+            {t(b.portfolioCapped ? "o.othersCapped" : "o.others", { n: b.portfolio.length })} · {text(portfolioDetail(b.portfolio, !!b.portfolioCapped))} {!mapHidden && <span className="text-[0.75rem]">{t("o.gold")}</span>}
           </div>
           {b.portfolio.map((p) => (
             <div key={p.bbl} className="flex justify-between border-t border-[var(--line)] py-1.5 text-[0.84375rem]">

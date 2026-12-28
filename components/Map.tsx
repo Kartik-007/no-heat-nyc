@@ -9,6 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 type Props = {
   name: string; // what the map shows, for screen readers
   describedBy: string; // id of the text that sums up its marks
+  reduceMotion: boolean; // jump to a place instead of flying there
   citywide: [number, number][] | null;
   nearby: Complaint[];
   target?: Geo;
@@ -78,7 +79,7 @@ function darkenLiberty(map: AnyMap) {
   }
 }
 
-export default function Map({ name, describedBy, citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
+export default function Map({ name, describedBy, reduceMotion, citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
   const { t } = useSite();
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<AnyMap>(null);
@@ -227,10 +228,14 @@ export default function Map({ name, describedBy, citywide, nearby, target, portf
     });
   }, [name, describedBy]);
 
-  // Jump instead of flying when the device asks for less motion.
+  const reduceRef = useRef(reduceMotion);
+  useEffect(() => {
+    reduceRef.current = reduceMotion;
+  }, [reduceMotion]);
+  // "essential": the map library doesn't check the device's motion setting itself; the Accessibility menu already has.
   const goTo = (camera: AnyMap) => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) mapRef.current.jumpTo(camera);
-    else mapRef.current.flyTo(camera);
+    if (reduceRef.current) mapRef.current.jumpTo(camera);
+    else mapRef.current.flyTo({ ...camera, essential: true });
   };
 
   // citywide dots

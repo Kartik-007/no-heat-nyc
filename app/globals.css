@@ -13,14 +13,53 @@
   --dim: #8497b0; /* the faintest text: 5.3 to 1 on --card */
   --line: #24364f; /* dividers */
   --edge: #5f7896; /* the edge of a field or button */
+  --head: 5.5rem; /* room for the top bar on a wide screen */
   --glass: #0b1320e6; /* small panels over the map */
 }
+
+/* The Accessibility menu (components/Display.tsx). Text sizes and spacing are in rem, so this scales the page. */
+:root[data-text="large"] { font-size: 120%; }
+/* Room for the address field when text is large; the "About and method" links open the same sheet. */
+@media (max-width: 1535px) {
+  :root[data-text="large"] .nh-how { display: none; }
+  :root[data-text="large"] .nh-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root[data-text="large"] { --head: 9.5rem; }
+  :root[data-text="large"] header form { order: 1; flex: none; width: 100%; }
+}
+@media (max-width: 479px) {
+  :root[data-text="large"] .nh-logo { width: 100%; }
+}
+:root[data-contrast="high"] {
+  --bg: #000;
+  --bg2: #000;
+  --card: #0a101a;
+  --ink: #fff;
+  --mute: #dfe8f2;
+  --dim: #dfe8f2;
+  --ice: #a9d9ff;
+  --red: #ff8f84;
+  --red-solid: #a3170d;
+  --line: #7f95b0;
+  --edge: #dfe8f2;
+  --glass: #000;
+}
+:root[data-contrast="high"] header, :root[data-contrast="high"] .nh-hero { background: var(--bg); }
+:root[data-contrast="high"] .nh-card { border-color: var(--line); }
 
 /* One clear focus ring for every control. */
 :focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
 .nh-inset:focus-visible { outline-offset: -3px; } /* where the parent would cut the ring off */
 .maplibregl-canvas:focus-visible, .mapboxgl-canvas:focus-visible { outline-offset: -4px; }
 .nh-on-red:focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+/* An on/off switch (a checkbox underneath). The knob's side shows the state, not only the color. */
+.nh-switch { appearance: none; flex: none; position: relative; width: 2.75rem; height: 1.5rem; border: 2px solid var(--edge); border-radius: 99px; cursor: pointer; transition: background .15s, border-color .15s; }
+.nh-switch::after { content: ""; position: absolute; top: 50%; left: .1875rem; width: .875rem; height: .875rem; border-radius: 50%; background: var(--mute); transform: translateY(-50%); transition: left .15s, background .15s; }
+.nh-switch:checked { background: var(--ice); border-color: var(--ice); }
+.nh-switch:checked::after { left: calc(100% - 1.0625rem); background: var(--bg); }
+@media (forced-colors: active) { .nh-switch::after { background: ButtonText; } .nh-switch:checked::after { background: Highlight; } }
 
 /* A field's label starts where a placeholder would be and moves up, smaller, once the field is in use. */
 .nh-field { position: relative; display: block; }
@@ -74,7 +113,8 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 /* Extra letter spacing breaks up joined Bengali letters and looks wrong between Chinese characters. */
 :lang(bn) *, :lang(zh) * { letter-spacing: normal !important; }
 
-/* Less motion when the device asks for it. */
+/* Reduce motion: the Accessibility menu's choice, or the device's until the page has read it. */
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  :root:not([data-motion]) *, :root:not([data-motion]) *::before, :root:not([data-motion]) *::after { animation: none !important; transition: none !important; }
 }

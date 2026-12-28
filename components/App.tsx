@@ -9,6 +9,7 @@ import type { Candidate } from "@/lib/data/geomatch";
 import Panel, { verdictWords } from "./Panel";
 import AboutLink, { AboutSheet, openAbout } from "./About";
 import MapKey from "./MapKey";
+import { DisplayMenu, useDisplay } from "./Display";
 import { LanguageProvider, LanguageSelect, rich, useSite } from "./I18n";
 import { displayAddress } from "@/lib/address";
 
@@ -28,6 +29,7 @@ const focusHere = (el: HTMLElement | null) => el?.focus();
 function Site() {
   const site = useSite();
   const { t, text, num, date, language } = site;
+  const display = useDisplay();
   const [s, dispatch] = useReducer(reducer, undefined, initialRun);
   const [address, setAddress] = useState("");
   const [unit, setUnit] = useState("");
@@ -275,11 +277,12 @@ function Site() {
         <div className="flex flex-wrap items-center gap-2 min-[360px]:gap-3">
           {/* A plain link on purpose: loading the page again clears the report. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/" className="font-display mr-auto max-lg:order-[-3] text-[1.1875rem] leading-none min-[360px]:text-[1.5rem] lg:mr-2">
+          <a href="/" className="nh-logo font-display mr-auto max-lg:order-[-3] text-[1.1875rem] leading-none min-[360px]:text-[1.5rem] lg:mr-2">
             No Heat <span className="text-[var(--red)]">NYC</span>
           </a>
           {/* Outside the address form, and before it: it changes the site's words, not the check. */}
           <LanguageSelect className="max-lg:order-[-2] max-[359px]:w-[5.375rem]" />
+          <DisplayMenu className="max-lg:order-[-1]" />
           <form
             className="w-full lg:w-auto lg:min-w-[320px] lg:flex-1"
             noValidate
@@ -343,14 +346,14 @@ function Site() {
               </button>
             </div>
           </form>
-          {/* After the form fields in the document (and in tab order); on a phone it is drawn next to the wordmark. */}
+          {/* On a phone the "About and method" links under the headline and the report open the same sheet. */}
           <button
             type="button"
             onClick={() => openAbout()}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-3 text-[0.8125rem] text-[var(--ice)] hover:border-[var(--ice)] max-lg:order-[-1] lg:min-h-10"
+            className="nh-how hidden items-center gap-1.5 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-3 text-[0.8125rem] text-[var(--ice)] hover:border-[var(--ice)] lg:inline-flex lg:min-h-10"
           >
             <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[0.75rem] font-bold leading-none">?</span>
-            <span className="max-sm:sr-only lg:max-xl:sr-only">{t("how")}</span>
+            <span className="max-xl:sr-only">{t("how")}</span>
           </button>
           {needAddress && (
             <p id="need-address" role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">
@@ -393,12 +396,12 @@ function Site() {
         )}
       </header>
 
-      <main className={`flex flex-col lg:block ${started ? "" : "flex-1"}`}>
+      <main className={`flex flex-col lg:block ${started && !display.map ? "" : "flex-1"}`}>
       {started && <h1 className="sr-only">No Heat NYC</h1>}
-      {mapDown && (
+      {mapDown && !display.map && (
         <p
           role="status"
-          className="z-20 mx-4 mb-2 rounded-lg border border-[var(--line)] bg-[var(--glass)] px-3 py-2 text-[0.8125rem] text-[var(--mute)] lg:absolute lg:left-6 lg:top-[6.5rem] lg:mx-0 lg:max-w-sm"
+          className="z-20 mx-4 mb-2 rounded-lg border border-[var(--line)] bg-[var(--glass)] px-3 py-2 text-[0.8125rem] text-[var(--mute)] lg:absolute lg:left-6 lg:top-[calc(var(--head)+1rem)] lg:mx-0 lg:max-w-sm"
         >
           {t("map.down")}
         </p>
@@ -406,10 +409,11 @@ function Site() {
 
       <div
         className={`relative lg:absolute lg:inset-0 ${
-          started ? "h-[38dvh] shrink-0 lg:h-auto" : "flex flex-1 flex-col justify-end lg:block"
+          started ? (display.map ? "hidden" : "h-[38dvh] shrink-0 lg:h-auto") : "flex flex-1 flex-col justify-end lg:block"
         }`}
       >
-        <Map name={mapName} describedBy="map-summary" citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
+        {!display.map && <>
+        <Map name={mapName} describedBy="map-summary" reduceMotion={display.motion} citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
         <p id="map-summary" className="sr-only">{mapSummary}</p>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,#0b1320cc_100%)]" />
         {!mapDown && (
@@ -421,6 +425,7 @@ function Site() {
             portfolio={owned}
           />
         )}
+        </>}
 
         {/* citywide counter / intro */}
         {!started && (
@@ -452,7 +457,7 @@ function Site() {
               </div>
             )}
             {/* On a phone the landing key sits here, under the counter, instead of over the map behind the headline. */}
-            {!mapDown && !nearbyDown && !!citywide?.length && <MapKey inline started={false} citywide nearby={0} nearbyDown={false} portfolio={0} />}
+            {!mapDown && !display.map && !nearbyDown && !!citywide?.length && <MapKey inline started={false} citywide nearby={0} nearbyDown={false} portfolio={0} />}
             <div className="mt-1 lg:mt-3">
               <AboutLink />
               {/* Inline in the same line box at a smaller size, so the row keeps its height; never wraps, and left out
@@ -471,7 +476,7 @@ function Site() {
       {started && (
         <section
           aria-label={t("live.report")}
-          className="nh-scroll relative z-10 px-4 pb-6 pt-4 lg:absolute lg:bottom-4 lg:right-4 lg:top-[5.5rem] lg:overflow-y-auto lg:px-0 lg:pb-0 lg:pt-0 lg:w-[27.5rem]"
+          className={`nh-scroll relative z-10 px-4 pb-6 pt-4 lg:absolute lg:bottom-4 lg:right-4 lg:top-[var(--head)] lg:overflow-y-auto lg:px-0 lg:pb-0 lg:pt-0 ${display.map ? "lg:left-4 lg:mx-auto lg:max-w-[46rem]" : "lg:w-[27.5rem]"}`}
         >
           <Panel s={s} unit={runUnit} demo={replaying} recordedAt={recordedAt} />
         </section>

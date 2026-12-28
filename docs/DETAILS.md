@@ -262,6 +262,7 @@ These include the usage counters (27 per search with new searches, 21 per cached
 | `lib/heat-law.ts` | The NYC heat rule as plain code. |
 | `lib/freeze-score.ts` | Freeze Score weights and calculation. |
 | `lib/pack-template.ts` | Built-in action pack and escalation steps. |
+| `components/Display.tsx` | Accessibility menu: larger text, high contrast, reduced motion, hide map. Sets data attributes on `<html>` that `app/globals.css` reads. |
 | `components/Ext.tsx` | Every link to another site: opens in a new tab and says so to screen readers. |
 | `lib/i18n/`, `components/I18n.tsx` | Site language: one file of messages per language, and the provider and selector. Keys starting `s.` and `e.` are matched against English text from the server or a recording, so when that text changes, change `lib/i18n/en.ts` and the translations with it. |
 | `lib/names.ts`, `lib/languages.ts`, `lib/site-config.ts` | Name matching, supported languages, contact and code links. |
