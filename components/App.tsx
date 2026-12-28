@@ -48,7 +48,7 @@ function Site() {
   const [needAddress, setNeedAddress] = useState(false);
   const [mapDown, setMapDown] = useState(false);
   const [lookup, setLookup] = useState<
-    { state: "idle" | "checking" } | { state: "choose"; typed: string; candidates: Candidate[] } | { state: "message"; message: string }
+    { state: "idle" | "checking" } | { state: "choose"; typed: string; candidates: Candidate[] } | { state: "message"; message: string; badAddress: boolean } // badAddress: the address is the problem, not the lookup
   >({ state: "idle" });
   const addressRef = useRef<HTMLInputElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -214,7 +214,7 @@ function Site() {
     const r = await geocodeAddress(a);
     if (!r.ok) {
       clearReport();
-      return setLookup({ state: "message", message: r.error });
+      return setLookup({ state: "message", message: r.error, badAddress: r.badAddress });
     }
     const m = r.match;
     if (m.exact) {
@@ -223,8 +223,13 @@ function Site() {
     }
     clearReport();
     if (m.candidates.length && m.status === "ambiguous") return setLookup({ state: "choose", typed: a, candidates: m.candidates });
-    setLookup({ state: "message", message: m.message ?? "We couldn't find that address in NYC. Check the spelling, and include the borough." });
+    setLookup({ state: "message", message: m.message ?? "We couldn't find that address in NYC. Check the spelling, and include the borough.", badAddress: true });
   }, [address, demo, start, clearReport]);
+
+  // An address that needs correcting: back to its field. After the message is on the page, so it is read with the field.
+  useEffect(() => {
+    if (lookup.state === "message" && lookup.badAddress) addressRef.current?.focus();
+  }, [lookup]);
 
   // The server re-checks the same typed address and runs only if this BBL is among its candidates.
   const choose = (typed: string, c: Candidate) => {
@@ -307,8 +312,8 @@ function Site() {
                       if (lookup.state === "message" || lookup.state === "choose") setLookup({ state: "idle" });
                     }}
                     placeholder="2265 Olinville Ave, Bronx"
-                    aria-invalid={needAddress || undefined}
-                    aria-describedby={needAddress ? "need-address" : undefined}
+                    aria-invalid={needAddress || (lookup.state === "message" && lookup.badAddress) || undefined}
+                    aria-describedby={needAddress ? "need-address" : lookup.state === "message" ? "address-message" : undefined}
                     autoComplete="street-address"
                     enterKeyHint="search"
                     className="nh-inset text-[1rem] lg:text-[0.9375rem]"
@@ -353,7 +358,7 @@ function Site() {
             </p>
           )}
           {lookup.state === "message" && (
-            <p role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">
+            <p id="address-message" role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">
               {text(lookup.message)}
             </p>
           )}
