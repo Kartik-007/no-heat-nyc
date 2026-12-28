@@ -93,14 +93,15 @@ export function replay(
 }
 
 /** POST the typed address to /api/geocode (in the body, so it isn't in request URLs or logs). */
-export async function geocodeAddress(address: string): Promise<{ ok: true; match: import("@/lib/data/geomatch").GeoMatch } | { ok: false; error: string }> {
+export async function geocodeAddress(address: string): Promise<{ ok: true; match: import("@/lib/data/geomatch").GeoMatch } | { ok: false; error: string; badAddress: boolean }> {
   try {
     const r = await fetch("/api/geocode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ address }) });
     const j = await r.json().catch(() => null);
     if (r.ok && j) return { ok: true, match: j };
-    return { ok: false, error: j?.error ?? "The city's address lookup didn't respond. Try again in a minute." };
+    // 400: the address itself was refused (too short or too long). Anything else is not the address's fault.
+    return { ok: false, error: j?.error ?? "The city's address lookup didn't respond. Try again in a minute.", badAddress: r.status === 400 };
   } catch {
-    return { ok: false, error: "We couldn't reach the server. Check your connection and try again." };
+    return { ok: false, error: "We couldn't reach the server. Check your connection and try again.", badAddress: false };
   }
 }
 

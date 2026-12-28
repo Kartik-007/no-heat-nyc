@@ -8,9 +8,86 @@
   --ink: #eef3f8;
   --mute: #9fb0c4;
   --ice: #7cc4ff;
-  --red: #ff4a3d;
-  --line: #24364f;
+  --red: #ff4a3d; /* red words and marks on the dark background */
+  --red-solid: #c8281c; /* behind white text: 5.6 to 1 */
+  --dim: #8497b0; /* the faintest text: 5.3 to 1 on --card */
+  --line: #24364f; /* dividers */
+  --edge: #5f7896; /* the edge of a field or button */
+  --head: 5.5rem; /* room for the top bar on a wide screen */
+  --glass: #0b1320e6; /* small panels over the map */
 }
+
+/* The Settings menu (components/Display.tsx). Text sizes and spacing are in rem, so this scales the page. */
+:root[data-text="large"] { font-size: 120%; }
+/* Room for the address field when text is large; the "About and method" links open the same sheet. */
+@media (max-width: 1535px) {
+  :root[data-text="large"] .nh-how { display: none; }
+  :root[data-text="large"] .nh-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root[data-text="large"] { --head: 9.5rem; }
+  :root[data-text="large"] header form { order: 1; flex: none; width: 100%; }
+}
+/* The landing text is pinned to the bottom of a wide screen: it stops below the top bar, and scrolls if it is taller. */
+@media (min-width: 1024px) {
+  .nh-hero { max-height: calc(100dvh - var(--head)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+}
+/* In a short window: less space above the headline, and a smaller one with large text, so there is rarely any scrolling. */
+@media (min-width: 1024px) and (max-height: 767px) {
+  .nh-hero { padding-top: 1rem; }
+  :root[data-text="large"] .nh-hero h1 { font-size: clamp(1.75rem, 6.5vh, 2.75rem); }
+}
+:root[data-contrast="high"] {
+  --bg: #000;
+  --bg2: #000;
+  --card: #0a101a;
+  --ink: #fff;
+  --mute: #dfe8f2;
+  --dim: #dfe8f2;
+  --ice: #a9d9ff;
+  --red: #ff8f84;
+  --red-solid: #a3170d;
+  --line: #7f95b0;
+  --edge: #dfe8f2;
+  --glass: #000;
+}
+:root[data-contrast="high"] header, :root[data-contrast="high"] .nh-hero { background: var(--bg); }
+:root[data-contrast="high"] .nh-card { border-color: var(--line); }
+
+/* One clear focus ring for every control. */
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+.nh-inset:focus-visible { outline-offset: -3px; } /* where the parent would cut the ring off */
+.maplibregl-canvas:focus-visible, .mapboxgl-canvas:focus-visible { outline-offset: -4px; }
+.nh-on-red:focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+/* Settings and About: a full screen of their own on a phone, with the title and Close always in view. */
+.nh-sheet:not(:modal) .nh-sheet-close { display: none; }
+@media (max-width: 639px), (max-height: 480px) and (max-width: 1023px) {
+  .nh-sheet:modal { position: fixed; inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .nh-sheet:modal .nh-sheet-head { position: sticky; top: 0; z-index: 1; margin: 0 -1.25rem; padding: .75rem 1.25rem; background: var(--card); border-bottom: 1px solid var(--line); }
+  #about-freeze { scroll-margin-top: 5rem; }
+  #display-menu:modal { padding: 0 1.25rem 1.25rem; }
+  #display-menu:modal .nh-sheet-title { font-family: var(--font-display); font-weight: 800; font-stretch: 112%; font-size: 1.375rem; }
+  #display-menu:modal label { min-height: 3.5rem; font-size: 1rem; }
+  #display-menu:modal .nh-sheet-head + label { border-top: 0; }
+  #about-body { padding-top: 0; }
+  html:has(.nh-sheet:modal) { overflow: hidden; }
+}
+
+/* An on/off switch (a checkbox underneath). The knob's side shows the state, not only the color. */
+.nh-switch { appearance: none; flex: none; position: relative; width: 2.75rem; height: 1.5rem; border: 2px solid var(--edge); border-radius: 99px; cursor: pointer; transition: background .15s, border-color .15s; }
+.nh-switch::after { content: ""; position: absolute; top: 50%; left: .1875rem; width: .875rem; height: .875rem; border-radius: 50%; background: var(--mute); transform: translateY(-50%); transition: left .15s, background .15s; }
+.nh-switch:checked { background: var(--ice); border-color: var(--ice); }
+.nh-switch:checked::after { left: calc(100% - 1.0625rem); background: var(--bg); }
+@media (forced-colors: active) { .nh-switch::after { background: ButtonText; } .nh-switch:checked::after { background: Highlight; } }
+
+/* A field's label starts where a placeholder would be and moves up, smaller, once the field is in use. */
+.nh-field { position: relative; display: block; }
+.nh-field input { width: 100%; height: 100%; min-height: 3.25rem; padding: 1.25rem .75rem .25rem; background: transparent; }
+.nh-field input::placeholder { color: transparent; }
+.nh-field input:focus::placeholder { color: var(--dim); }
+.nh-label { position: absolute; left: .75rem; right: .25rem; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); pointer-events: none; transition: top .15s, transform .15s, font-size .15s; }
+.nh-field:has(input:focus) .nh-label, .nh-field:has(input:not(:placeholder-shown)) .nh-label { top: .3rem; transform: none; font-size: .75rem; line-height: 1rem; }
 
 @theme inline {
   --font-sans: var(--font-inter), system-ui, sans-serif;
@@ -22,12 +99,12 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 
 .font-display { font-family: var(--font-archivo), var(--font-inter), sans-serif; font-weight: 800; font-stretch: 112%; letter-spacing: -0.005em; }
 
-.nh-card { background: #16233aee; backdrop-filter: blur(10px); border: 1px solid #ffffff0d; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 40px -20px #000a; }
+.nh-card { background: var(--card); border: 1px solid #ffffff0d; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 40px -20px #000a; }
 
-.nh-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 6px; transition: background .15s; }
+.nh-row { position: relative; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 6px; transition: background .15s; }
 .nh-row:hover { background: #ffffff08; }
 
-.chip { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: #24364f; color: var(--ice); white-space: nowrap; }
+.chip { font-size: .75rem; padding: 1px 8px; border-radius: 99px; background: #24364f; color: var(--ice); white-space: nowrap; }
 .chip-t { background: #3a2330; color: #ffb3ab; }
 
 @keyframes nh-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -42,15 +119,22 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 /* building marker */
 .nh-marker { position: relative; width: 22px; height: 22px; }
 .nh-marker i { position: absolute; inset: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #ff4a3d, 0 0 24px 6px #ff4a3daa; }
-.nh-marker span { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #ff4a3d; animation: nh-pulse 2s ease-out infinite; }
+.nh-marker span { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #ff4a3d; animation: nh-pulse 2s ease-out 2 both; }
+/* Two pulses each, over after five seconds. */
 .nh-marker span:nth-child(2) { animation-delay: 1s; }
 @keyframes nh-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
 
 .mapboxgl-ctrl-attrib, .maplibregl-ctrl-attrib { opacity: .5; }
 /* keep the map attribution clear of the results panel on desktop */
 @media (min-width: 1024px) {
-  .nh-results .maplibregl-ctrl-bottom-right, .nh-results .mapboxgl-ctrl-bottom-right { right: 460px; }
+  .nh-results .maplibregl-ctrl-bottom-right, .nh-results .mapboxgl-ctrl-bottom-right { right: 28.75rem; }
 }
 
 /* Extra letter spacing breaks up joined Bengali letters and looks wrong between Chinese characters. */
 :lang(bn) *, :lang(zh) * { letter-spacing: normal !important; }
+
+/* Reduce motion: the Settings menu's choice, or the device's until the page has read it. */
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion]) *, :root:not([data-motion]) *::before, :root:not([data-motion]) *::after { animation: none !important; transition: none !important; }
+}
