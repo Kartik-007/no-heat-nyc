@@ -32,10 +32,12 @@ const NYCHA_IF_UNKNOWN: ActionPack["escalation"][number] = {
 };
 
 export const TEMPLATE_NOTICE = "Showing the standard action pack.";
-export const TEMPLATE_NOTICE_EN = "Showing the standard action pack in English.";
 
-/** The notice for a template pack: says "in English" when another language was asked for. */
-export const templateNotice = (language?: string) => (language && language !== "English" ? TEMPLATE_NOTICE_EN : TEMPLATE_NOTICE);
+/** The standard next steps for a building: the NYCHA ones, or the usual ones plus a NYCHA note when that check failed. */
+export function standardEscalation(b?: BuildingRecord): ActionPack["escalation"] {
+  if (b?.nycha) return NYCHA_ESCALATION;
+  return b?.unavailable?.includes("buildings") ? [...ESCALATION_STEPS, NYCHA_IF_UNKNOWN] : ESCALATION_STEPS;
+}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -102,7 +104,7 @@ export function buildTemplatePack(a: {
     language: "English",
     text311,
     demandLetter,
-    escalation: nycha ? NYCHA_ESCALATION : down.has("buildings") ? [...ESCALATION_STEPS, NYCHA_IF_UNKNOWN] : ESCALATION_STEPS,
+    escalation: standardEscalation(b),
     warmPlace: a.warmPlace,
     template: true,
     notice: a.notice ?? TEMPLATE_NOTICE,

@@ -19,7 +19,8 @@ From October to May, New York landlords must keep apartments at 68°F or more du
 - **A yes or no.** Is heat legally required at this hour, at this temperature?
 - **The building's record.** Complaints, open violations, court cases and past winters, each linked to its city source.
 - **What the web knows.** News, lawsuits and tenant posts about the building, with links.
-- **Something to send.** A 311 complaint and a letter to the landlord, in six languages, plus the next steps if nothing happens.
+- **Something to send.** A 311 complaint and a letter to the landlord, plus the next steps if nothing happens.
+- **Six site languages.** English, Spanish, Chinese, Bengali, Russian and Haitian Creole. The complaint and letter stay in English, so 311 and the owner can read them.
 
 ## How it works
 

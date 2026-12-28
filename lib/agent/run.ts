@@ -20,7 +20,7 @@ import {
 } from "../tavily/lanes";
 import { resolveOwner as realResolveOwner } from "./entity";
 import { isLanguage } from "../languages";
-import { buildTemplatePack, templateNotice } from "../pack-template";
+import { TEMPLATE_NOTICE, buildTemplatePack } from "../pack-template";
 import { MSG_NONE } from "../data/geomatch";
 import { OWNER_OFFICER_ROLES } from "../names";
 import { BUILDING_BUDGET_MS } from "../data/building";
@@ -669,7 +669,7 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
       const template = (notice: string) => buildTemplatePack({ address, unit, today, indoorF, verdict, building, warmPlace, notice });
       let pack: ActionPack;
       if (!aiOk) {
-        pack = template(templateNotice(language));
+        pack = template(TEMPLATE_NOTICE);
       } else if (gone()) {
         return; // client left: don't start a Claude call nobody will read
       } else {
@@ -678,10 +678,10 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
           const out = await withTimeout(deps.synthesize({ address, unit, today, indoorF, language, verdict, building, warmPlace, mode: "pack" }), 60000, "claude pack");
           // A field that names someone who may not be named is replaced by the built-in version (no explanation).
           const nf = out.namedFields ?? {};
-          if (verdict && out.explanation && !nf.explanation) emit({ type: "verdict", verdict, explanation: out.explanation });
+          if (verdict && out.explanation && !nf.explanation) emit({ type: "verdict", verdict, explanation: out.explanation, language });
           pack = out.pack;
           if (nf.text311 || nf.demandLetter) {
-            const t = template(templateNotice(language));
+            const t = template(TEMPLATE_NOTICE);
             pack = { ...pack, ...(nf.text311 ? { text311: t.text311 } : {}), ...(nf.demandLetter ? { demandLetter: t.demandLetter } : {}) };
           }
         } catch (e) {
@@ -695,7 +695,7 @@ export async function runAgent(req: AgentRequest, emitRaw: Emit, opts: RunOption
             usage.add("cap.pack.returned", 1, capDay);
             task(repairBg, "give back AI slot", () => giveBackPackRun(deps.kv, capDay));
           }
-          pack = template(templateNotice(language));
+          pack = template(TEMPLATE_NOTICE);
         }
       }
       emit({ type: "action_pack", pack });

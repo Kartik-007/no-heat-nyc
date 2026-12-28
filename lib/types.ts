@@ -133,7 +133,8 @@ export type WarmPlace = {
 };
 
 export type ActionPack = {
-  language: string;
+  language: string; // of text311 and demandLetter (always "English" now)
+  guideLanguage?: string; // of the escalation steps, when not the same as `language`
   text311: string;
   demandLetter: string;
   escalation: { step: string; who: string; how: string; url?: string }[];
@@ -147,7 +148,7 @@ export type AgentEvent =
   | { type: "step"; label: string; tool?: string }
   | { type: "geo"; geo: Geo }
   | { type: "weather"; weather: Weather }
-  | { type: "verdict"; verdict: HeatVerdict; explanation?: string }
+  | { type: "verdict"; verdict: HeatVerdict; explanation?: string; language?: string } // language: of the explanation, default "English"
   | { type: "building"; building: BuildingRecord }
   | { type: "lane"; lane: LaneId; status: "start" | "progress" | "done" | "error"; message?: string; sources?: number; foundAt?: string } // foundAt: when cached results were found
   | { type: "rows"; rows: ReportRow[]; notice?: string } // fact-checked web rows; notice e.g. when live web research is paused
@@ -161,7 +162,7 @@ export type AgentEvent =
 export type AgentRequest = {
   address: string;
   unit?: string;
-  language?: string; // default "English"
+  language?: string; // the site language, for the explanation and the next steps; default "English"
   indoorF?: number;
   bbl?: string; // the tax lot of the chooser candidate the person picked (must be among the server's candidates)
 };

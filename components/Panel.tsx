@@ -2,28 +2,30 @@
 
 import { createContext, useContext, useMemo, useRef, useState } from "react";
 import type { ReportRow } from "@/lib/types";
-import { LANES, ago, type RunState } from "@/lib/client/state";
+import { LANES, type RunState } from "@/lib/client/state";
 import { cleanPack } from "@/lib/client/pack";
 import { matchedWebPeople, registrationPeople } from "@/lib/client/owner";
-import { NYCHA_CCC_URL } from "@/lib/pack-template";
+import { NYCHA_CCC_URL, standardEscalation } from "@/lib/pack-template";
 import AboutLink, { FreezeTable, openAbout } from "./About";
-import { complaintSentence, displayCityRow, leadWithNonDup, portfolioCounts } from "@/lib/complaint-count";
+import { complaintSentence, displayCityRow, leadWithNonDup, portfolioCounts, portfolioDetail } from "@/lib/complaint-count";
 import { WEB_RESEARCH_PAUSED_TEXT } from "@/lib/notices";
 import { dataDatesLine } from "@/lib/client/data-dates";
 import { displayName, sentenceCase } from "@/lib/client/name-style";
 import { plainDash } from "@/lib/client/plain-dash";
 import { displayAddress } from "@/lib/address";
 import { track } from "@/lib/client/track";
+import type { MessageKey } from "@/lib/i18n/en";
+import type { Translator } from "@/lib/i18n/core";
+import { rich, useSite } from "./I18n";
 
 // Plain source names for the grey tags in the progress list (the server sends short tool ids; an older recording too).
-const TOOL_NAME: Record<string, string> = {
-  geosearch: "NYC address lookup",
-  weather: "Open-Meteo weather",
-  "nyc-open-data": "NYC Open Data",
-  tavily: "Tavily web search",
-  cache: "saved earlier",
-  claude: "Claude",
+const TOOL_NAME: Record<string, MessageKey> = {
+  geosearch: "tool.geosearch",
+  weather: "tool.weather",
+  tavily: "tool.tavily",
+  cache: "tool.cache",
 };
+const TOOL_BRAND: Record<string, string> = { "nyc-open-data": "NYC Open Data", claude: "Claude" };
 // Step labels in plain words ("Searching the live web (5 lanes)" in older recordings).
 const stepText = (l: string) => l.replace(/\s*\(\d+ lanes?\)/i, "").replace(/\blanes\b/gi, "searches").replace(/\blane\b/gi, "search");
 
@@ -32,27 +34,24 @@ function Lead({ children }: { children: React.ReactNode }) {
   return <p className="-mt-1 mb-2 text-[12.5px] leading-snug text-[var(--mute)]">{children}</p>;
 }
 
-// Plain lane names for row tags, the same words the lane cards use.
-const LANE_NAME: Record<string, string> = { dossier: "landlord research", news: "news", tenants: "tenant voices", warm: "drop-in center", entity: "owner identity" };
-
 // Source dates as the source gave them: a date-only value is a calendar date (no time-zone shift), a month-only value
 // stays a month, and a full timestamp is shown in New York time.
 // Impossible dates ("2026-13-45", "2026-02-30", "2026-00") and anything that doesn't parse give "" (nothing shown).
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate(); // mo is 1-12
-export function fmtDate(d: string): string {
+export function fmtDate(d: string, { date, writtenDate }: Translator): string {
   const s = (d ?? "").trim();
   const ymd = (y: number, mo: number, day: number) =>
     mo >= 1 && mo <= 12 && day >= 1 && day <= daysIn(y, mo)
-      ? new Date(Date.UTC(y, mo - 1, day)).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+      ? date(Date.UTC(y, mo - 1, day), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
       : "";
   // Date-only, midnight UTC, or a floating New York timestamp (city data, no offset): read the calendar date as written.
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00(?::00(?:\.0+)?)?(?:Z|[+-]00:?00)?|T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)?$/);
   if (m) return ymd(+m[1], +m[2], +m[3]);
   m = s.match(/^(\d{4})-(\d{2})$/);
-  if (m) return +m[2] >= 1 && +m[2] <= 12 ? new Date(Date.UTC(+m[1], +m[2] - 1, 1)).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : "";
+  if (m) return +m[2] >= 1 && +m[2] <= 12 ? date(Date.UTC(+m[1], +m[2] - 1, 1), { month: "short", year: "numeric", timeZone: "UTC" }) : "";
   m = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{4})$/); // "Nov 2026", "November 2026"
-  if (m) return MONTHS.some((x) => x.toLowerCase().startsWith(m![1].toLowerCase()) && (m![1].length === 3 || x.toLowerCase() === m![1].toLowerCase())) ? s : "";
+  if (m) return MONTHS.some((x) => x.toLowerCase().startsWith(m![1].toLowerCase()) && (m![1].length === 3 || x.toLowerCase() === m![1].toLowerCase())) ? writtenDate(s) : "";
   if (/^(19|20)\d{2}$/.test(s)) return s;
   m = s.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/); // "Dec 10, 2026", "December 10 2026"
   if (m) {
@@ -71,25 +70,39 @@ export function fmtDate(d: string): string {
     const mo = MONTHS.findIndex((x) => x.slice(0, 3).toLowerCase() === r[2].toLowerCase());
     if (mo < 0 || !ymd(+r[3], mo + 1, +r[1])) return "";
   }
-  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
+  return date(t, { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 }
 
 /** "Dec 14, 12:39 AM" in New York time. */
-function fmtRecorded(ms: number) {
-  return new Date(ms).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function fmtRecorded(ms: number, { date }: Translator) {
+  return date(ms, { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 // In a replay, "found 9 hr ago" would be measured against the viewer's clock: show the found time as a date and time.
 const ReplayContext = createContext(false);
 function useFound() {
   const replay = useContext(ReplayContext);
-  return (at?: string | number) => (replay && at != null ? fmtRecorded(typeof at === "number" ? at : Date.parse(at)) : ago(at));
+  const site = useSite();
+  return (at?: string | number) => (replay && at != null ? fmtRecorded(typeof at === "number" ? at : Date.parse(at), site) : ago(at, site));
+}
+
+function ago(iso: string | number | undefined, { t }: Translator): string {
+  if (!iso) return "";
+  const at = typeof iso === "number" ? iso : Date.parse(iso);
+  if (Number.isNaN(at)) return "";
+  const m = Math.max(0, Math.round((Date.now() - at) / 60000));
+  if (m < 1) return t("ago.now");
+  if (m < 60) return t("ago.min", { n: m });
+  const h = Math.round(m / 60);
+  if (h < 48) return t("ago.hr", { n: h });
+  return t("ago.day", { n: Math.round(h / 24) });
 }
 
 function ReplayBanner({ recordedAt }: { recordedAt?: number }) {
+  const site = useSite();
   return (
     <div role="status" className="nh-in rounded-xl border border-[#3a5272] bg-[#10233b] px-4 py-3 text-[14px] font-semibold text-[#cfe3ff]">
-      Recorded demo{recordedAt ? ` from ${fmtRecorded(recordedAt)}` : ""}. Enter your address for a live result.
+      {recordedAt ? site.t("replay.dated", { date: fmtRecorded(recordedAt, site) }) : site.t("replay")}
     </div>
   );
 }
@@ -124,38 +137,41 @@ export function Shimmer({ lines = 3 }: { lines?: number }) {
 }
 
 // Demo replays a recorded run: show when it was recorded instead of a stale "now".
-function recordedLabel(s: RunState) {
+function recordedLabel(s: RunState, { t, clock, date }: Translator) {
   const v = s.verdict!;
-  const obs = s.weather?.observedAt ?? "";
-  const m = obs.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  const date = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
-  return `Recorded ${[v.nowNYC.split(" ")[0], date].filter(Boolean).join(" ")}${date ? "," : ""} ${v.nowNYC.split(" ").slice(1).join(" ")}`;
+  const m = (s.weather?.observedAt ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const day = m ? date(Date.UTC(+m[1], +m[2] - 1, +m[3]), { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
+  return t("v.recorded", { date: [day, clock(v.nowNYC)].filter(Boolean).join(", ") });
 }
 
 function VerdictCard({ s, demo }: { s: RunState; demo?: boolean }) {
   const v = s.verdict!;
   const yes = v.required;
+  const site = useSite();
+  const { t, text } = site;
+  const min = v.minIndoorF;
+  const headline = yes
+    ? min ? t(demo ? "v.yesThenMin" : "v.yesNowMin", { min }) : t(demo ? "v.yesThen" : "v.yesNow")
+    : t(demo ? "v.noThen" : "v.noNow");
+  // The AI's explanation is in the language chosen when the check ran. In any other, the rule's own sentence is shown.
+  const explanation = s.explanation && (s.explanationLanguage ?? "English") === site.language ? s.explanation : "";
   return (
     <section className={`nh-in rounded-2xl p-5 ${yes ? "bg-[var(--red)] text-white shadow-[0_10px_40px_-10px_#ff4a3d99]" : "bg-[var(--card)]"}`}>
-      <div className="mb-1 text-[12px] font-semibold uppercase tracking-widest opacity-80">Heat check · {demo ? recordedLabel(s) : v.nowNYC}</div>
+      <div className="mb-1 text-[12px] font-semibold uppercase tracking-widest opacity-80">{t("v.check")} · {demo ? recordedLabel(s, site) : site.clock(v.nowNYC)}</div>
       <h2 className="font-display text-[26px] leading-[1.05]">
-        {yes ? (
-          <>YES, heat {demo ? "was owed then" : "is owed right now"}{v.minIndoorF ? <>: at least {v.minIndoorF}°F</> : null}</>
-        ) : (
-          <>{demo ? "Not required at that time" : "Not required right now"}</>
-        )}
+        {headline}
       </h2>
       <p className="mt-2 text-[14px] opacity-90">
-        {Math.round(v.outdoorF)}°F outside{s.weather?.source ? ` (${s.weather.source})` : ""}.{s.explanation ? "" : ` ${v.reason}`}
+        {t("v.outside", { n: Math.round(v.outdoorF) })}{s.weather?.source ? ` (${s.weather.source})` : ""}.{explanation ? "" : ` ${text(v.reason)}`}
       </p>
       {v.indoorF != null && (
         <div className={`mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[14px] font-semibold ${v.violation ? "bg-white text-[var(--red)]" : "bg-black/20"}`}>
-          {v.violation ? "Violation" : "Within the law"}: your apartment is {v.indoorF}°F
+          {t(v.violation ? "v.violation" : "v.within", { n: v.indoorF })}
         </div>
       )}
-      {s.explanation ? (
-        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[14px] leading-relaxed">{leadWithNonDup(s.explanation)}</p>
-      ) : s.running ? (
+      {explanation ? (
+        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[14px] leading-relaxed">{leadWithNonDup(explanation)}</p>
+      ) : s.running && !s.explanation ? (
         <div className="mt-3 space-y-1.5 border-t border-white/25 pt-3">
           <div className="nh-shimmer-light h-3 w-11/12 rounded" />
           <div className="nh-shimmer-light h-3 w-8/12 rounded" />
@@ -171,28 +187,29 @@ const pausedLane = (ls: RunState["lanes"][keyof RunState["lanes"]]) => ls.status
 
 function ProgressCard({ s }: { s: RunState }) {
   const found = useFound();
+  const { t, text } = useSite();
   // While web research is paused, the searches that never ran (or were stopped by the pause) are not listed at all:
   // the web section says it once.
   const paused = s.webNoticeRaw === WEB_RESEARCH_PAUSED_TEXT;
   const anyLane = LANES.some((l) => s.lanes[l.id].status !== "idle" && !pausedLane(s.lanes[l.id])) && !(paused && !LANES.some((l) => s.lanes[l.id].status === "done"));
   return (
     <Card>
-      <H>Agent at work {s.doneMs ? <span className="normal-case tracking-normal text-[var(--ice)]">· done in {(s.doneMs / 1000).toFixed(1)}s</span> : null}</H>
-      <Lead>Each step and the source it uses. City records come first; the web searches and the action pack then run side by side, and Claude checks what the searches found.</Lead>
+      <H>{t("p.title")} {s.doneMs ? <span className="normal-case tracking-normal text-[var(--ice)]">· {t("p.done", { n: (s.doneMs / 1000).toFixed(1) })}</span> : null}</H>
+      <Lead>{t("p.lead")}</Lead>
       <ol className="space-y-1.5 text-[14px]">
         {s.steps.map((st, i) => {
           const last = i === s.steps.length - 1 && s.running;
           return (
             <li key={i} className="nh-in flex items-center gap-2">
               {last ? <Spinner /> : <Check />}
-              <span className={last ? "text-[var(--ink)]" : "text-[var(--mute)]"}>{stepText(st.label)}</span>
-              {st.tool && <span className="ml-auto shrink-0 pl-2 text-right text-[11px] text-[#5f7896]">{TOOL_NAME[st.tool] ?? st.tool}</span>}
+              <span className={last ? "text-[var(--ink)]" : "text-[var(--mute)]"}>{text(stepText(st.label))}</span>
+              {st.tool && <span className="ml-auto shrink-0 pl-2 text-right text-[11px] text-[#5f7896]">{TOOL_NAME[st.tool] ? t(TOOL_NAME[st.tool]) : TOOL_BRAND[st.tool] ?? st.tool}</span>}
             </li>
           );
         })}
       </ol>
       {s.cutShort && (
-        <div className="mt-2 text-[13px] text-[var(--mute)]">The run was cut short before it finished, so what is shown is partial.</div>
+        <div className="mt-2 text-[13px] text-[var(--mute)]">{t("p.cut")}</div>
       )}
       {anyLane && (
         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -208,23 +225,23 @@ function ProgressCard({ s }: { s: RunState }) {
               >
                 <div className="flex items-center gap-1.5 font-semibold">
                   {ls.status === "done" ? <Check /> : ls.status === "idle" || ls.status === "unfinished" ? <span className="h-3.5 w-3.5 rounded-full border border-[var(--line)]" /> : ls.status === "error" ? <span className="text-[var(--red)]">!</span> : <Spinner />}
-                  {l.id === "warm" && s.warm && s.warm.source !== "tavily" ? "Nearest drop-in center" : l.label}
+                  {t(`lane.${l.id}`)}
                   {l.id === "dossier" && (ls.status === "start" || ls.status === "progress") && (
-                    <span className="ml-auto text-[10.5px] font-normal uppercase tracking-wider text-[var(--ice)]">Tavily research</span>
+                    <span className="ml-auto text-[10.5px] font-normal uppercase tracking-wider text-[var(--ice)]">{t("p.research")}</span>
                   )}
                 </div>
                 <div className="mt-0.5 truncate text-[11.5px] text-[var(--mute)]">
                   {l.id === "warm" && s.warm && s.warm.source !== "tavily"
-                    ? `NYC data · ${s.warm.name}`
+                    ? `${t("tag.city")} · ${s.warm.name}`
                     : ls.status === "done"
-                    ? `${ls.sources != null ? `${ls.sources} sources · ` : ""}found ${found(ls.doneAt)}`
+                    ? `${ls.sources != null ? `${t("p.sources", { n: ls.sources })} · ` : ""}${t("p.found", { when: found(ls.doneAt) })}`
                     : ls.status === "error"
-                      ? "unavailable"
+                      ? t("p.unavailable")
                       : ls.status === "unfinished"
-                        ? "didn't finish"
+                        ? t("p.unfinished")
                         : ls.status === "idle"
-                          ? s.running ? "waiting" : "not run"
-                          : ls.message ?? "Tavily searching…"}
+                          ? s.running ? t("p.waiting") : t("p.notRun")
+                          : ls.message ? text(ls.message) : t("p.searching")}
                 </div>
               </div>
             );
@@ -239,15 +256,16 @@ const dossierRunning = (s: RunState) => s.lanes.dossier.status === "start" || s.
 
 // What the web section says while it has no rows yet.
 function WebWaiting({ s }: { s: RunState }) {
+  const { t } = useSite();
   // "Fact-checking" only once the server says the fact-check has started.
   const checking = s.steps.some((st) => /^Claude is fact-checking/.test(st.label));
   const text = s.webErrors?.length && dossierRunning(s)
-    ? "Landlord research is still running."
+    ? t("r.web.dossier")
     : s.webRowsSeen && dossierRunning(s)
-    ? "Nothing yet from news and tenant searches. Landlord research is still running."
+    ? t("r.web.nothingYet")
     : checking
-      ? "Claude is fact-checking what Tavily found against each page…"
-      : "Tavily is searching the web…";
+      ? t("r.web.checking")
+      : t("r.web.searching");
   return (
     <div className="space-y-2 py-2">
       <div className="flex items-center gap-2 text-[12.5px] text-[var(--mute)]"><Spinner /> {text}</div>
@@ -258,40 +276,46 @@ function WebWaiting({ s }: { s: RunState }) {
 }
 
 // A web row from the warm lane that is not the drop-in center itself (legal help, a tenant group) is "local help".
-function laneTag(r: ReportRow, warmUrl?: string) {
-  if (r.lane === "warm" && (!warmUrl || r.url !== warmUrl)) return "local help";
-  return LANE_NAME[r.lane ?? ""] ?? r.lane ?? "web";
+function laneTag(r: ReportRow, warmUrl?: string): MessageKey {
+  if (r.lane === "warm" && (!warmUrl || r.url !== warmUrl)) return "tag.help";
+  return r.lane ? `tag.${r.lane}` : "tag.web";
 }
 
 // Web text can carry en or em dashes ("Dec 8–10"); see lib/client/plain-dash.ts.
 const plainDashRow = (r: ReportRow): ReportRow => ({ ...r, label: plainDash(r.label) ?? r.label, value: plainDash(r.value) ?? r.value, detail: plainDash(r.detail), quote: plainDash(r.quote), sourceName: plainDash(r.sourceName) ?? r.sourceName });
 
 function Row({ r: raw, warmUrl }: { r: ReportRow; warmUrl?: string }) {
-  const r = plainDashRow(raw);
+  const site = useSite();
+  const { t, text } = site;
+  const plain = plainDashRow(raw);
+  // City rows are the site's own words; web rows stay in English, the language of their sources, and are marked so.
+  const city = plain.kind === "city";
+  const r = city ? { ...plain, label: text(plain.label), value: text(plain.value), detail: plain.detail && text(plain.detail), sourceName: text(plain.sourceName) } : plain;
+  const words = city ? undefined : "en";
   const found = useFound();
-  const long = (r.value?.length ?? 0) > 14;
+  const long = (plain.value?.length ?? 0) > 14; // by the English, so the layout is the same in every language
   const chip =
     r.kind === "city" ? (
-      <span className="chip">NYC data</span>
+      <span className="chip">{t("tag.city")}</span>
     ) : (
-      <span className="chip chip-t">Tavily · {laneTag(r, warmUrl)}</span>
+      <span className="chip chip-t">Tavily · {t(laneTag(r, warmUrl))}</span>
     );
   const meta = (
     <div className="mt-0.5 text-[11.5px] text-[#6f85a1]">
       {r.sourceName}
-      {r.date && fmtDate(r.date) ? ` · ${fmtDate(r.date)}` : r.kind === "web" ? " · date not given" : ""}
-      {r.foundAt ? ` · found ${found(r.foundAt)}` : ""} ↗
+      {r.date && fmtDate(r.date, site) ? ` · ${fmtDate(r.date, site)}` : r.kind === "web" ? ` · ${t("r.noDate")}` : ""}
+      {r.foundAt ? ` · ${t("p.found", { when: found(r.foundAt) })}` : ""} ↗
     </div>
   );
   if (long)
     return (
       <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in !block">
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-[11.5px] font-semibold text-[var(--mute)] ${r.kind === "city" ? "uppercase tracking-wide" : "text-[12.5px]"}`}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span>
+          <span lang={words} className={`text-[11.5px] font-semibold text-[var(--mute)] ${r.kind === "city" ? "uppercase tracking-wide" : "text-[12.5px]"}`}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span>
           {chip}
         </div>
-        <div className="mt-0.5 text-[14px] leading-snug text-[var(--ink)] group-hover:underline">{r.value}</div>
-        {r.quote && <div className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic leading-snug text-[#c9d6e5]">“{r.quote}”</div>}
+        <div lang={words} className="mt-0.5 text-[14px] leading-snug text-[var(--ink)] group-hover:underline">{r.value}</div>
+        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic leading-snug text-[#c9d6e5]">“{r.quote}”</div>}
         {r.kind === "city" && r.detail && <div className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
         {meta}
       </a>
@@ -299,13 +323,13 @@ function Row({ r: raw, warmUrl }: { r: ReportRow; warmUrl?: string }) {
   return (
     <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in">
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] text-[var(--ink)] group-hover:underline">{r.kind === "city" ? r.label : sentenceCase(r.label)}</div>
-        {r.quote && <div className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic text-[#c9d6e5]">“{r.quote}”</div>}
-        {r.detail && !r.quote && <div className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
+        <div lang={words} className="text-[14px] text-[var(--ink)] group-hover:underline">{r.kind === "city" ? r.label : sentenceCase(r.label)}</div>
+        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic text-[#c9d6e5]">“{r.quote}”</div>}
+        {r.detail && !r.quote && <div lang={words} className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
         {meta}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        {r.value && <span className="font-display text-[16px] leading-none">{r.value}</span>}
+        {r.value && <span lang={words} className="font-display text-[16px] leading-none">{r.value}</span>}
         {chip}
       </div>
     </a>
@@ -344,33 +368,36 @@ function scoreShown(b: NonNullable<RunState["building"]>) {
 }
 
 function NychaUnknownNotice() {
+  const { t } = useSite();
   return (
     <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[13px] leading-snug">
-      <div className="font-semibold text-[#ffd27a]">Building type not checked</div>
+      <div className="font-semibold text-[#ffd27a]">{t("nycha.unknown.title")}</div>
       <p className="mt-1">
-        We couldn&apos;t check whether this is NYCHA public housing. If it is, NYCHA heat complaints are not in the data below; report to NYCHA at{" "}
-        <a href="tel:+17187077771" className="font-semibold text-[var(--ice)] hover:underline">718-707-7771</a> (24/7) or in the MyNYCHA app.
+        {rich(t("nycha.unknown.text"), { a: phone })}
       </p>
       <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0">
-        NYCHA Customer Contact Center ↗
+        {t("nycha.link")} ↗
       </a>
     </div>
   );
 }
 
+// NYCHA's phone number inside a message.
+const phone = (n: React.ReactNode) => <a href="tel:+17187077771" className="font-semibold text-[var(--ice)] hover:underline">{n}</a>;
+
 function NychaNotice() {
+  const { t } = useSite();
   return (
     <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[13px] leading-snug">
-      <div className="font-semibold text-[#ffd27a]">NYCHA public housing</div>
+      <div className="font-semibold text-[#ffd27a]">{t("nycha.title")}</div>
       <p className="mt-1">
-        This is a NYCHA building. NYCHA heat complaints are not in the HPD data below, so this record can look clean when it is not.
+        {t("nycha.text")}
       </p>
       <p className="mt-1">
-        To report no heat, call NYCHA&apos;s Customer Contact Center at{" "}
-        <a href="tel:+17187077771" className="font-semibold text-[var(--ice)] hover:underline">718-707-7771</a> (24/7) or use the MyNYCHA app.
+        {rich(t("nycha.call"), { a: phone })}
       </p>
       <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0">
-        NYCHA Customer Contact Center ↗
+        {t("nycha.link")} ↗
       </a>
     </div>
   );
@@ -384,17 +411,19 @@ function ownerRow(r: ReportRow): ReportRow {
 }
 
 function FreezeScoreButton({ score, open, onToggle }: { score: number; open: boolean; onToggle: () => void }) {
+  const { t } = useSite();
+  const action = t(open ? "r.score.hide" : "r.score.show");
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={open}
       aria-controls="freeze-detail"
-      aria-label={`Freeze Score ${Math.round(score)} out of 100, ${open ? "Hide inputs" : "How scored"}`}
+      aria-label={t("r.score.label", { n: Math.round(score), action })}
       className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ice)]"
     >
       <FreezeDial score={score} />
-      <span className="mt-0.5 block text-center text-[11px] text-[var(--ice)] underline-offset-2 hover:underline">{open ? "Hide inputs" : "How scored"}</span>
+      <span className="mt-0.5 block text-center text-[11px] text-[var(--ice)] underline-offset-2 hover:underline">{action}</span>
     </button>
   );
 }
@@ -402,13 +431,15 @@ function FreezeScoreButton({ score, open, onToggle }: { score: number; open: boo
 function ReportCard({ s }: { s: RunState }) {
   const b = s.building!;
   const [freezeOpen, setFreezeOpen] = useState(false);
-  const dates = dataDatesLine(b.dataUpdatedAt);
+  const site = useSite();
+  const { t, text, num, english } = site;
+  const dates = dataDatesLine(site, b.dataUpdatedAt);
   const shown = scoreShown(b);
   const complaintsDown = b.unavailable?.includes("complaints");
-  const units = b.units ? `${b.units.toLocaleString()} apartments${b.lotBuildings && b.lotBuildings > 1 ? ` across ${b.lotBuildings} buildings on this lot` : ""}` : "";
+  const units = b.units ? (b.lotBuildings && b.lotBuildings > 1 ? t("r.unitsLot", { n: num(b.units), m: b.lotBuildings }) : t("r.units", { n: num(b.units) })) : "";
   const complaintLine = complaintsDown
-    ? "Complaint data unavailable right now"
-    : `${complaintSentence(b.heatComplaints30d, b.heatComplaints30dNonDup, "in the last 30 days")} · ${b.repeatSeasons} of 5 prior winters`;
+    ? t("r.complaintsDown")
+    : `${text(complaintSentence(b.heatComplaints30d, b.heatComplaints30dNonDup, "in the last 30 days"))} · ${t("r.winters", { n: b.repeatSeasons })}`;
   return (
     <Card>
       {b.nycha && <NychaNotice />}
@@ -419,12 +450,12 @@ function ReportCard({ s }: { s: RunState }) {
         ) : (
           <div className="flex h-[84px] w-[84px] shrink-0 flex-col items-center justify-center rounded-full border-[8px] border-[#24364f] text-center">
             <span className="font-display text-[20px] leading-none">–</span>
-            <span className="text-[10px] text-[var(--mute)]">not scored</span>
+            <span className="text-[10px] text-[var(--mute)]">{t("r.notScored")}</span>
           </div>
         )}
         <div className="min-w-0">
-          <H>Building report card</H>
-          <Lead>This building&apos;s heat record from NYC Open Data, in one place.</Lead>
+          <H>{t("r.title")}</H>
+          <Lead>{t("r.lead")}</Lead>
           <div className="font-display text-[17px] leading-tight">{displayAddress(b.geo.label)}</div>
           {units && <div className="mt-0.5 text-[13px] text-[var(--ink)]">{units}</div>}
           <div className="mt-1 text-[13px] text-[var(--mute)]">{complaintLine}</div>
@@ -432,45 +463,45 @@ function ReportCard({ s }: { s: RunState }) {
       </div>
       <p className="mt-2 text-[12px] leading-snug text-[var(--mute)]">
         {shown
-          ? "Freeze Score: 0 to 100, higher is worse. Based on heat and hot water complaints, open violations, repeat winters and court cases in city data. Not an official city rating."
+          ? t("r.score.about")
           : b.nycha
-            ? "No Freeze Score: NYCHA heat complaints are not in HPD data, so a score would look falsely low."
+            ? t("r.score.nycha")
             : b.unavailable?.includes("buildings")
-              ? "No Freeze Score: we couldn't check whether this is NYCHA public housing."
-              : "No Freeze Score: some city data didn't load, and missing data is not zero."}
+              ? t("r.score.unknown")
+              : t("r.score.missing")}
       </p>
       {shown && freezeOpen && (
         <div id="freeze-detail" className="nh-in mt-2 rounded-lg bg-[var(--bg)] p-3">
           <div className="mb-1 text-[12.5px] text-[var(--mute)]">
-            Freeze Score {Math.round(b.freezeScore)}/100, from these five inputs. Each is capped, divided by its cap and multiplied by its weight. Not an official city rating.
+            {t("r.score.inputs", { n: Math.round(b.freezeScore) })}
           </div>
           <FreezeTable inputs={b.freezeInputs} />
-          <AboutLink label="Full method in How this works" className="mt-1" onOpen={() => openAbout("freeze")} />
+          <AboutLink label={t("r.score.method")} className="mt-1" onOpen={() => openAbout("freeze")} />
         </div>
       )}
       <div className="mt-3">
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">From city records</div>
-        <Lead>Counted by code from HPD datasets on NYC Open Data, for this building&apos;s tax lot.</Lead>
+        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">{t("r.city")}</div>
+        <Lead>{t("r.city.lead")}</Lead>
         {b.rows.map((r) => <Row key={r.id} r={ownerRow(displayCityRow(r, b))} />)}
         {dates && <p className="pt-1.5 text-[12px] text-[var(--mute)]">{dates}</p>}
       </div>
       <div className="mt-3">
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">From the live web</div>
-        <Lead>Found by Tavily web searches, then checked by Claude against each page.</Lead>
-        <div className="mb-1 text-[12px] leading-snug text-[var(--mute)]">Web sources may count different things or dates than the city records above.</div>
-        {s.webNotice && <div className="py-2 text-[13px] text-[var(--mute)]">{s.webNotice}</div>}
+        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">{t("r.web")}</div>
+        <Lead>{t("r.web.lead")}</Lead>
+        <div className="mb-1 text-[12px] leading-snug text-[var(--mute)]">{t("r.web.note")}{english ? "" : ` ${t("r.web.english")}`}</div>
+        {s.webNotice && <div className="py-2 text-[13px] text-[var(--mute)]">{text(s.webNotice)}</div>}
         {s.webRows.length ? (
           s.webRows.map((r) => <Row key={r.id} r={r} warmUrl={s.warm?.url} />)
         ) : s.webNotice ? null : s.running ? (
           <WebWaiting s={s} />
         ) : s.cutShort || s.webErrors?.length ? null : (
-          <div className="py-2 text-[13px] text-[var(--mute)]">No web findings could be verified.</div>
+          <div className="py-2 text-[13px] text-[var(--mute)]">{t("r.web.none")}</div>
         )}
         {s.webErrors?.map((m, i) => (
-          <div key={i} role="status" className="py-1.5 text-[13px] text-[var(--mute)]">{m}</div>
+          <div key={i} role="status" className="py-1.5 text-[13px] text-[var(--mute)]">{text(m)}</div>
         ))}
         {s.webRows.length > 0 && s.running && dossierRunning(s) && (
-          <div className="flex items-center gap-2 py-2 text-[12.5px] text-[var(--mute)]"><Spinner /> Landlord research is still running.</div>
+          <div className="flex items-center gap-2 py-2 text-[12.5px] text-[var(--mute)]"><Spinner /> {t("r.web.dossier")}</div>
         )}
       </div>
     </Card>
@@ -486,6 +517,7 @@ function hostOf(url: string) {
 }
 
 function OwnerCard({ s }: { s: RunState }) {
+  const { t, text, num } = useSite();
   const b = s.building!;
   const o = b.owner;
   if (!o && !b.portfolio?.length) return null;
@@ -496,11 +528,11 @@ function OwnerCard({ s }: { s: RunState }) {
   const related = s.ownerProfile?.relatedCompanies?.filter((c) => c.source) ?? [];
   return (
     <Card>
-      <H>Owner on record</H>
-      <Lead>Who the owner registered with HPD, and names found with it on public web pages.</Lead>
+      <H>{t("o.title")}</H>
+      <Lead>{t("o.lead")}</Lead>
       {o && (
         <>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">HPD registration states</div>
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">{t("o.states")}</div>
           {regPeople.map((p) => (
             <a
               key={p.name + p.role}
@@ -511,17 +543,17 @@ function OwnerCard({ s }: { s: RunState }) {
             >
               <span className="min-w-0">{displayName(p.name)}</span>
               <span className="shrink-0 text-right text-[12.5px] text-[var(--mute)]">
-                {p.role}
+                {text(p.role)}
                 {p.title && p.title.toLowerCase() !== p.role.toLowerCase() ? ` (${p.title})` : ""} ↗
               </span>
             </a>
           ))}
-          {o.businessAddress && <div className="border-t border-[var(--line)] py-1.5 text-[12.5px] text-[var(--mute)]">Business address on registration: {displayAddress(o.businessAddress)}</div>}
+          {o.businessAddress && <div className="border-t border-[var(--line)] py-1.5 text-[12.5px] text-[var(--mute)]">{t("o.address", { address: displayAddress(o.businessAddress) })}</div>}
           {web.length > 0 && (
             <div className="mt-2">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">Also named on public web pages</span>
-                <span className="chip chip-t">Tavily · owner identity</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">{t("o.web")}</span>
+                <span className="chip chip-t">Tavily · {t("tag.entity")}</span>
               </div>
               {web.map((p) => (
                 <a
@@ -531,7 +563,7 @@ function OwnerCard({ s }: { s: RunState }) {
                   rel="noopener noreferrer"
                   className="flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[13px] hover:underline lg:min-h-0"
                 >
-                  <span className="min-w-0">{displayName(p.name)} <span className="text-[var(--mute)]">· {p.role}</span></span>
+                  <span className="min-w-0">{displayName(p.name)} <span className="text-[var(--mute)]">· {text(p.role)}</span></span>
                   <span className="shrink-0 text-[12px] text-[var(--mute)]">{hostOf(p.source)} ↗</span>
                 </a>
               ))}
@@ -539,7 +571,7 @@ function OwnerCard({ s }: { s: RunState }) {
           )}
           {related.length > 0 && (
             <div className="mt-2">
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--mute)]">Mentioned with this owner on public web pages</div>
+              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--mute)]">{t("o.related")}</div>
               {related.map((c) => (
                 <a
                   key={c.name + c.source}
@@ -554,18 +586,18 @@ function OwnerCard({ s }: { s: RunState }) {
               ))}
             </div>
           )}
-          <p className="mb-2 mt-2 text-[11.5px] text-[var(--mute)]">From HPD registration and public web pages. Registration details are self-reported and may be out of date.</p>
+          <p className="mb-2 mt-2 text-[11.5px] text-[var(--mute)]">{t("o.note")}</p>
         </>
       )}
       {!!b.portfolio?.length && (
         <>
           <div className="mb-1 text-[13px] text-[var(--mute)]">
-            {b.portfolioCapped ? `At least ${b.portfolio.length}` : b.portfolio.length} other buildings · <b className="text-[#ffb020]">{pc.total.toLocaleString("en-US")}</b> heat or hot water complaints to HPD in 30 days across {b.portfolioCapped ? `the ${b.portfolio.length} checked` : "them"}, {pc.nonDup ? "not counting ones HPD flagged as duplicates" : "including duplicates"} <span className="text-[11px]">(gold on map)</span>
+            {t(b.portfolioCapped ? "o.othersCapped" : "o.others", { n: b.portfolio.length })} · {text(portfolioDetail(b.portfolio, !!b.portfolioCapped))} <span className="text-[11px]">{t("o.gold")}</span>
           </div>
           {b.portfolio.slice(0, 6).map((p) => (
             <div key={p.bbl} className="flex justify-between border-t border-[var(--line)] py-1.5 text-[13.5px]">
               <span>{p.address}</span>
-              <span className="text-[#ffb020]">{pc.of(p).toLocaleString("en-US")}</span>
+              <span className="text-[#ffb020]">{num(pc.of(p))}</span>
             </div>
           ))}
         </>
@@ -579,6 +611,7 @@ function OwnerCard({ s }: { s: RunState }) {
 let countedPack = "";
 
 function CopyBtn({ text, selectTarget, pack }: { text: string; selectTarget: React.RefObject<HTMLElement | null>; pack?: { text311?: string; demandLetter?: string } }) {
+  const { t } = useSite();
   const [state, setState] = useState<"idle" | "ok" | "fail">("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const replaying = useContext(ReplayContext);
@@ -616,60 +649,65 @@ function CopyBtn({ text, selectTarget, pack }: { text: string; selectTarget: Rea
       aria-live="polite"
       className="min-h-11 rounded-md bg-[var(--ink)] px-3 py-1.5 text-[13px] font-semibold text-[var(--bg)] hover:opacity-90 lg:min-h-0"
     >
-      {state === "ok" ? "Copied ✓" : state === "fail" ? "Press and hold to copy" : "Copy"}
+      {state === "ok" ? t("a.copied") : state === "fail" ? t("a.copyFail") : t("a.copy")}
     </button>
   );
 }
 
 // Escalation steps sometimes arrive as "1" and sometimes as a sentence; drop a leading number either way.
 function stepTitle(step: string) {
-  return step.replace(/^\s*\d+[.)]?\s*/, "").trim();
+  return step.replace(/^\s*\d{1,2}(?:[.)]\s*|\s+|$)/, "").trim(); // "1. ", not the 311 of "311-…"
 }
 
-function linkLabel(url: string) {
+function linkLabel(url: string, { t }: Translator) {
   let host = "";
   try {
     host = new URL(url).hostname.replace(/^www\./, "");
   } catch {
-    return "Open link";
+    return t("a.openLink");
   }
-  if (host === "portal.311.nyc.gov") return "NYC 311 portal";
-  if (host === "nyc.gov" && /\/site\/nycha\//.test(url)) return "NYCHA Customer Contact Center";
-  if (host === "nyc.gov" && /\/site\/hpd\/services-and-information\/housing-court/.test(url)) return "HPD: Housing Court and HP actions";
+  if (host === "portal.311.nyc.gov") return t("a.link.311");
+  if (host === "nyc.gov" && /\/site\/nycha\//.test(url)) return t("nycha.link");
+  if (host === "nyc.gov" && /\/site\/hpd\/services-and-information\/housing-court/.test(url)) return t("a.link.court");
   if (host === "nyc.gov" && /\/site\/hpd/.test(url)) return "NYC HPD";
-  if (host === "nycourts.gov") return "NY Courts";
+  if (host === "nycourts.gov") return t("a.link.courts");
   if (host === "metcouncilonhousing.org") return "Met Council on Housing";
-  if (host === "council.nyc.gov") return "Find your Council member";
+  if (host === "council.nyc.gov") return t("a.link.council");
   return host;
 }
 
 function ActionCard({ s, unit }: { s: RunState; unit: string }) {
+  const site = useSite();
+  const { t, text: tr, english } = site;
   const p = useMemo(() => (s.pack ? cleanPack(s.pack, unit) : undefined), [s.pack, unit]);
   const contentRef = useRef<HTMLDivElement>(null);
   const nycha = !!s.building?.nycha;
   const tabs = [
-    { id: "311", label: nycha ? "NYCHA report" : "311 text" },
-    { id: "letter", label: "Demand letter" },
-    { id: "esc", label: "Escalation" },
-    { id: "warm", label: "Drop-in center" },
+    { id: "311", label: t(nycha ? "a.tab.nycha" : "a.tab.311") },
+    { id: "letter", label: t("a.tab.letter") },
+    { id: "esc", label: t("a.tab.esc") },
+    { id: "warm", label: t("a.tab.warm") },
   ] as const;
   const [tab, setTab] = useState<(typeof tabs)[number]["id"]>("311");
   if (!p && !s.warm) return s.running && s.building ? <Shimmer lines={4} /> : null;
   const warm = s.warm ?? p?.warmPlace;
-  const escText = p?.escalation.map((e, i) => `${i + 1}. ${stepTitle(e.step) ? `${stepTitle(e.step)}. ` : ""}${e.who}: ${e.how}${e.url ? ` (${e.url})` : ""}`).join("\n") ?? "";
-  const miles = typeof warm?.distanceM === "number" ? `${(warm.distanceM / 1609.344).toFixed(1)} mi away` : "";
+  // The AI's next steps are in the language chosen when the check ran. In any other, the standard steps are shown.
+  const steps = !p ? [] : p.template || (p.guideLanguage ?? p.language) !== site.language
+    ? standardEscalation(s.building).map((e) => ({ ...e, step: tr(e.step), who: tr(e.who), how: tr(e.how) }))
+    : p.escalation;
+  const escText = steps.map((e, i) => `${i + 1}. ${stepTitle(e.step) ? `${stepTitle(e.step)}. ` : ""}${e.who}: ${e.how}${e.url ? ` (${e.url})` : ""}`).join("\n");
+  const miles = typeof warm?.distanceM === "number" ? t("w.miles", { n: (warm.distanceM / 1609.344).toFixed(1) }) : "";
   const directions = warm?.source === "dataset" ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(warm.address)}` : "";
   const warmText = warm
-    ? [warm.name, warm.address, warm.source === "dataset" && warm.hours ? `City data: ${warm.hours}` : "", miles, directions ? `Directions: ${directions}` : ""].filter(Boolean).join("\n")
+    ? [warm.name, warm.address, warm.source === "dataset" && warm.hours ? t("w.hours", { hours: tr(warm.hours) }) : "", miles, directions ? `${t("w.directions")}: ${directions}` : ""].filter(Boolean).join("\n")
     : "";
   const text = tab === "311" ? p?.text311 ?? "" : tab === "letter" ? p?.demandLetter ?? "" : tab === "esc" ? escText : warmText;
   return (
     <Card>
       <div className="mb-2 flex items-center justify-between">
-        <H>What to do now</H>
-        {p?.language && p.language !== "English" && <span className="chip">{p.language}</span>}
+        <H>{t("a.title")}</H>
       </div>
-      <Lead>A 311 text, a letter to the owner and next steps, written from the heat check and the city records.</Lead>
+      <Lead>{t("a.lead")}</Lead>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {tabs.map((t) => (
           <button
@@ -683,14 +721,15 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
           </button>
         ))}
       </div>
-      {p?.notice && <p className="mb-2 text-[12.5px] text-[#ffd27a]">{p.notice}</p>}
+      {p?.notice && <p className="mb-2 text-[12.5px] text-[#ffd27a]">{tr(p.notice)}</p>}
+      {p && !english && (tab === "311" || tab === "letter") && <p className="mb-1.5 text-[12.5px] text-[#cfe3ff]">{t("a.english")}</p>}
       {p && !p.template && (tab === "311" || tab === "letter") && (
-        <p className="mb-1.5 text-[12px] text-[var(--mute)]">AI-drafted from the records above. Read before sending.</p>
+        <p className="mb-1.5 text-[12px] text-[var(--mute)]">{t("a.ai")}</p>
       )}
       <div ref={contentRef} className="rounded-lg bg-[var(--bg)] p-3 text-[13.5px] leading-relaxed">
         {tab === "esc" && p ? (
           <ol className="space-y-3">
-            {p.escalation.map((e, i) => (
+            {steps.map((e, i) => (
               <li key={i} className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5">
                 <span aria-hidden="true" className="mt-px flex h-6 w-6 items-center justify-center rounded-full bg-[var(--red)] text-[12px] font-bold text-white">
                   {i + 1}
@@ -703,7 +742,7 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
                   </div>
                   {e.url && (
                     <a className="inline-flex min-h-11 items-center text-[13px] text-[var(--ice)] hover:underline lg:mt-0.5 lg:min-h-0" href={e.url} target="_blank" rel="noopener noreferrer">
-                      {linkLabel(e.url)} ↗
+                      {linkLabel(e.url, site)} ↗
                     </a>
                   )}
                 </div>
@@ -713,49 +752,49 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
         ) : tab === "warm" ? (
           warm ? (
             <div>
-              {warm.source === "dataset" && <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--mute)]">Nearest city drop-in center</div>}
+              {warm.source === "dataset" && <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--mute)]">{t("w.title")}</div>}
               <div className="font-semibold">{warm.name}</div>
               <div className="text-[var(--mute)]">{warm.address}</div>
-              {warm.source === "dataset" && warm.hours && <div className="text-[var(--mute)]">City data: {warm.hours}</div>}
+              {warm.source === "dataset" && warm.hours && <div className="text-[var(--mute)]">{t("w.hours", { hours: tr(warm.hours) })}</div>}
               {miles && <div className="text-[var(--ice)]">{miles}</div>}
               {warm.source === "dataset" && (
                 <p className="mt-1.5 text-[12.5px] text-[var(--mute)]">
-                  Run by NYC Homeless Services (DHS) for people experiencing homelessness. The city says all drop-in centers are open 24 hours when Code Blue cold-weather procedures are in effect.{" "}
+                  {t("w.about")}{" "}
                   <a className="text-[var(--ice)] hover:underline" href={DHS_DROP_IN_URL} target="_blank" rel="noopener noreferrer">DHS ↗</a>
                 </p>
               )}
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 {directions && (
                   <a className="inline-flex min-h-11 items-center font-semibold text-[var(--ice)] hover:underline lg:min-h-0" href={directions} target="_blank" rel="noopener noreferrer">
-                    Directions ↗
+                    {t("w.directions")} ↗
                   </a>
                 )}
                 <a className="inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0" href={warm.url} target="_blank" rel="noopener noreferrer">
-                  Source ↗
+                  {t("w.source")} ↗
                 </a>
-                <span className={`chip ${warm.source === "tavily" ? "chip-t" : ""}`}>{warm.source === "tavily" ? "Tavily · nyc.gov" : "NYC data"}</span>
+                <span className={`chip ${warm.source === "tavily" ? "chip-t" : ""}`}>{warm.source === "tavily" ? "Tavily · nyc.gov" : t("tag.city")}</span>
               </div>
             </div>
           ) : (
-            <span className="text-[var(--mute)]">Still looking…</span>
+            <span className="text-[var(--mute)]">{t("a.looking")}</span>
           )
         ) : text ? (
-          <pre className="whitespace-pre-wrap font-sans">{text}</pre>
+          <pre lang="en" className="whitespace-pre-wrap font-sans">{text}</pre>
         ) : (
-          <span className="text-[var(--mute)]">Writing…</span>
+          <span className="text-[var(--mute)]">{t("a.writing")}</span>
         )}
       </div>
       {text && (
         <div className="mt-2 flex items-center justify-end gap-2">
-          {tab === "letter" && <span className="mr-auto text-[12.5px] text-[var(--mute)]">Add your name and contact details before sending.</span>}
+          {tab === "letter" && <span className="mr-auto text-[12.5px] text-[var(--mute)]">{t("a.sign")}</span>}
           {tab === "311" && nycha && (
             <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md border border-[var(--line)] px-3 py-1.5 text-[13px] hover:border-[#3a5272] lg:min-h-0">
-              NYCHA contact ↗
+              {t("a.nychaContact")} ↗
             </a>
           )}
           {tab === "311" && !nycha && (
             <a href="https://portal.311.nyc.gov/article/?kanumber=KA-01036" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md border border-[var(--line)] px-3 py-1.5 text-[13px] hover:border-[#3a5272] lg:min-h-0">
-              Open 311 ↗
+              {t("a.open311")} ↗
             </a>
           )}
           <CopyBtn text={text} selectTarget={contentRef} pack={s.pack} />
@@ -766,12 +805,13 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
 }
 
 export default function Panel({ s, unit = "", demo = false, recordedAt }: { s: RunState; unit?: string; demo?: boolean; recordedAt?: number }) {
+  const { t, text } = useSite();
   return (
     <ReplayContext.Provider value={demo}>
     <div className="space-y-3">
       {demo && <ReplayBanner recordedAt={recordedAt} />}
       {s.error && !s.verdict && !s.running && (
-        <div role="alert" className="nh-card nh-in border border-[#5a2a2a] text-[14px]">{s.error}</div>
+        <div role="alert" className="nh-card nh-in border border-[#5a2a2a] text-[14px]">{text(s.error)}</div>
       )}
       {s.verdict ? <VerdictCard s={s} demo={demo} /> : s.running ? <Shimmer lines={3} /> : null}
       {(s.steps.length > 0 || s.running) && <ProgressCard s={s} />}
@@ -780,7 +820,7 @@ export default function Panel({ s, unit = "", demo = false, recordedAt }: { s: R
       <ActionCard s={s} unit={unit} />
       {(s.verdict || s.building) && (
         <p className="px-1 text-[12px] text-[var(--mute)]">
-          Information, not legal advice. Not affiliated with the City of New York. Heat rules:{" "}
+          {t("foot")}{" "}
           <a className="text-[var(--ice)] hover:underline" href="https://www.nyc.gov/site/hpd/services-and-information/heat-and-hot-water-information.page" target="_blank" rel="noopener noreferrer">
             NYC HPD ↗
           </a>

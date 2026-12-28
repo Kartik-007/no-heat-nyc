@@ -5,22 +5,28 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { AgentEvent, Complaint, Geo } from "@/lib/types";
 import { initialRun, reducer } from "@/lib/client/state";
 import { HttpError, geocodeAddress, loadJSON, postNearby, recordingStart, replay, runAgent, type Recorded } from "@/lib/client/stream";
-import { LANGUAGES } from "@/lib/languages";
 import type { Candidate } from "@/lib/data/geomatch";
 import Panel from "./Panel";
 import AboutLink, { AboutSheet, openAbout } from "./About";
 import MapKey from "./MapKey";
+import { LanguageProvider, LanguageSelect, rich, useSite } from "./I18n";
 import { displayAddress } from "@/lib/address";
 
 const Map = dynamic(() => import("./Map"), { ssr: false });
 
-const LANGS = LANGUAGES;
-
 export default function App() {
+  return (
+    <LanguageProvider>
+      <Site />
+    </LanguageProvider>
+  );
+}
+
+function Site() {
+  const { t, text, num, date, language } = useSite();
   const [s, dispatch] = useReducer(reducer, undefined, initialRun);
   const [address, setAddress] = useState("");
   const [unit, setUnit] = useState("");
-  const [language, setLanguage] = useState("English");
   const [indoor, setIndoor] = useState("");
   const [citywide, setCitywide] = useState<[number, number][] | null>(null);
   const [cityCount, setCityCount] = useState<number | null>(null);
@@ -218,6 +224,8 @@ export default function App() {
     start(false, typed, c.bbl);
   };
 
+  const day = (iso: string) => date(new Date(iso), { month: "short", day: "numeric", timeZone: "America/New_York" });
+  const count = (n: React.ReactNode) => <b className="font-display text-[var(--red)]">{n}</b>;
   const started = s.running || s.steps.length > 0 || !!s.verdict || !!s.error;
   const box = "rounded-xl border border-[var(--line)] bg-[#0b1320e6] focus-within:border-[#3a5272] lg:rounded-none lg:border-0 lg:bg-transparent";
 
@@ -227,112 +235,104 @@ export default function App() {
     >
       {/* top bar */}
       <header className="z-20 bg-[var(--bg)] px-4 pb-3 pt-3 lg:absolute lg:inset-x-0 lg:top-0 lg:bg-transparent lg:bg-gradient-to-b lg:from-[#0b1320f2] lg:via-[#0b1320b0] lg:to-transparent lg:px-5 lg:pb-8 lg:pt-4">
-        <form
-          className="flex flex-wrap items-center gap-3"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (address.trim() || demo) {
-              setNeedAddress(false);
-              submit();
-            } else {
-              setNeedAddress(true);
-              addressRef.current?.focus();
-            }
-          }}
-        >
+        <div className="flex flex-wrap items-center gap-2 min-[360px]:gap-3">
           <button
             type="button"
             onDoubleClick={() => start(true)}
-            className="font-display mr-1 cursor-default select-none max-lg:order-[-2] text-[21px] leading-none min-[360px]:mr-2 min-[360px]:text-[24px]"
+            className="font-display mr-auto cursor-default select-none max-lg:order-[-3] text-[19px] leading-none min-[360px]:text-[24px] lg:mr-2"
             title=""
           >
             No Heat <span className="text-[var(--red)]">NYC</span>
           </button>
-          <div className="flex w-full flex-col gap-2 lg:w-auto lg:min-w-[320px] lg:flex-1 lg:flex-row lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--line)] lg:bg-[#0b1320e6] lg:shadow-lg lg:backdrop-blur lg:focus-within:border-[#3a5272]">
-            <div className={`flex min-w-0 flex-1 ${box}`}>
-              <svg viewBox="0 0 20 20" className="ml-3 h-5 w-5 shrink-0 self-center text-[var(--mute)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <circle cx="9" cy="9" r="6" />
-                <path d="M14 14l4 4" />
-              </svg>
-              <input
-                ref={addressRef}
-                value={address}
-                onChange={(e) => {
-                  setAddress(e.target.value);
-                  if (needAddress) setNeedAddress(false);
-                  if (lookup.state === "message" || lookup.state === "choose") setLookup({ state: "idle" });
-                }}
-                placeholder="Your NYC address, e.g. 2265 Olinville Ave, Bronx"
-                aria-label="Your NYC street address"
-                aria-invalid={needAddress || undefined}
-                aria-describedby={needAddress ? "need-address" : undefined}
-                autoComplete="street-address"
-                enterKeyHint="search"
-                className="min-h-11 min-w-0 flex-1 bg-transparent px-3 py-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:min-h-0 lg:text-[15px]"
-              />
-            </div>
-            <div className={`flex min-h-12 lg:contents ${box}`}>
-              <input
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                placeholder="Apt"
-                aria-label="Apartment number (optional)"
-                autoComplete="address-line2"
-                className="min-w-0 flex-1 bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-16 lg:flex-none lg:border-l lg:border-[var(--line)] lg:text-[14px]"
-              />
-              <input
-                value={indoor}
-                onChange={(e) => setIndoor(e.target.value.replace(/[^\d.]/g, ""))}
-                placeholder="Inside °F"
-                inputMode="decimal"
-                aria-label="Temperature inside your apartment, °F (optional)"
-                className="min-w-0 flex-1 border-l border-[var(--line)] bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-24 lg:flex-none lg:text-[14px]"
-              />
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                aria-label="Language for your complaint and letter"
-                className="min-w-0 flex-1 border-l border-[var(--line)] bg-transparent px-2 text-[16px] text-[var(--ink)] outline-none lg:flex-none lg:text-[14px]"
+          {/* Outside the address form, and before it: it changes the site's words, not the check. */}
+          <LanguageSelect className="max-lg:order-[-2] max-[359px]:w-[86px]" />
+          <form
+            className="w-full lg:w-auto lg:min-w-[320px] lg:flex-1"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (address.trim() || demo) {
+                setNeedAddress(false);
+                submit();
+              } else {
+                setNeedAddress(true);
+                addressRef.current?.focus();
+              }
+            }}
+          >
+            <div className="flex w-full flex-col gap-2 lg:flex-row lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--line)] lg:bg-[#0b1320e6] lg:shadow-lg lg:backdrop-blur lg:focus-within:border-[#3a5272]">
+              <div className={`flex min-w-0 flex-1 ${box}`}>
+                <svg viewBox="0 0 20 20" className="ml-3 h-5 w-5 shrink-0 self-center text-[var(--mute)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <circle cx="9" cy="9" r="6" />
+                  <path d="M14 14l4 4" />
+                </svg>
+                <input
+                  ref={addressRef}
+                  value={address}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                    if (needAddress) setNeedAddress(false);
+                    if (lookup.state === "message" || lookup.state === "choose") setLookup({ state: "idle" });
+                  }}
+                  placeholder={t("form.address.placeholder")}
+                  aria-label={t("form.address.label")}
+                  aria-invalid={needAddress || undefined}
+                  aria-describedby={needAddress ? "need-address" : undefined}
+                  autoComplete="street-address"
+                  enterKeyHint="search"
+                  className="min-h-11 min-w-0 flex-1 bg-transparent px-3 py-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:min-h-0 lg:text-[15px]"
+                />
+              </div>
+              <div className={`flex min-h-12 lg:contents ${box}`}>
+                <input
+                  value={unit}
+                  onChange={(e) => setUnit(e.target.value)}
+                  placeholder={t("form.unit.placeholder")}
+                  aria-label={t("form.unit.label")}
+                  autoComplete="address-line2"
+                  className="min-w-0 flex-1 bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-16 lg:flex-none lg:border-l lg:border-[var(--line)] lg:text-[14px]"
+                />
+                <input
+                  value={indoor}
+                  onChange={(e) => setIndoor(e.target.value.replace(/[^\d.]/g, ""))}
+                  placeholder={t("form.indoor.placeholder")}
+                  inputMode="decimal"
+                  aria-label={t("form.indoor.label")}
+                  className="min-w-0 flex-1 border-l border-[var(--line)] bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-24 lg:flex-none lg:text-[14px]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={s.running || lookup.state === "checking"}
+                className="min-h-12 w-full whitespace-nowrap rounded-xl bg-[var(--red)] px-5 text-[16px] font-semibold text-white transition hover:brightness-110 disabled:opacity-70 lg:min-h-0 lg:w-auto lg:rounded-none lg:text-[15px]"
               >
-                {LANGS.map((l) => (
-                  <option key={l} value={l} className="bg-[#0b1320]">
-                    {l}
-                  </option>
-                ))}
-              </select>
+                {s.running || lookup.state === "checking" ? t("form.checking") : t("form.submit")}
+              </button>
             </div>
-            <button
-              type="submit"
-              disabled={s.running || lookup.state === "checking"}
-              className="min-h-12 w-full whitespace-nowrap rounded-xl bg-[var(--red)] px-5 text-[16px] font-semibold text-white transition hover:brightness-110 disabled:opacity-70 lg:min-h-0 lg:w-auto lg:rounded-none lg:text-[15px]"
-            >
-              {s.running || lookup.state === "checking" ? "Checking…" : "Am I owed heat?"}
-            </button>
-          </div>
+          </form>
           {/* After the form fields in the document (and in tab order); on a phone it is drawn next to the wordmark. */}
           <button
             type="button"
             onClick={() => openAbout()}
-            className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-2.5 text-[13px] min-[360px]:px-3 text-[var(--ice)] hover:border-[#3a5272] max-lg:order-[-1] lg:ml-0 lg:min-h-10"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-2.5 text-[13px] min-[360px]:px-3 text-[var(--ice)] hover:border-[#3a5272] max-lg:order-[-1] lg:min-h-10"
           >
-            <span aria-hidden="true" className="hidden h-4 w-4 items-center justify-center rounded-full border border-current text-[10px] font-bold leading-none min-[360px]:flex">?</span>
-            How this works
+            <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[10px] font-bold leading-none">?</span>
+            <span className="max-sm:sr-only">{t("how")}</span>
           </button>
           {needAddress && (
             <p id="need-address" role="alert" className="nh-in w-full text-[14px] font-semibold text-[#ffb3ab] lg:-mt-1">
-              Enter your NYC address
+              {t("form.needAddress")}
             </p>
           )}
           {lookup.state === "message" && (
             <p role="alert" className="nh-in w-full text-[14px] font-semibold text-[#ffb3ab] lg:-mt-1">
-              {lookup.message}
+              {text(lookup.message)}
             </p>
           )}
-        </form>
+        </div>
         {lookup.state === "choose" && (
           <div role="group" aria-labelledby="choose-title" className="nh-in mt-3 rounded-xl border border-[var(--line)] bg-[#0b1320f2] p-3 shadow-lg backdrop-blur lg:ml-[150px] lg:max-w-[560px]">
-            <h2 id="choose-title" className="mb-2 text-[15px] font-semibold">Which building is yours?</h2>
+            <h2 id="choose-title" className="mb-2 text-[15px] font-semibold">{t("choose.title")}</h2>
             <div className="flex flex-col gap-2">
               {lookup.candidates.map((c) => (
                 <button
@@ -353,7 +353,7 @@ export default function App() {
                 }}
                 className="min-h-12 rounded-lg px-3 py-2 text-left text-[14px] text-[var(--ice)] hover:underline"
               >
-                None of these, edit the address
+                {t("choose.none")}
               </button>
             </div>
           </div>
@@ -365,7 +365,7 @@ export default function App() {
           role="status"
           className="z-20 mx-4 mb-2 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-3 py-2 text-[13px] text-[var(--mute)] lg:absolute lg:left-6 lg:top-[104px] lg:mx-0 lg:max-w-sm"
         >
-          The map can&apos;t load on this device. Your results still work below.
+          {t("map.down")}
         </p>
       )}
 
@@ -391,10 +391,10 @@ export default function App() {
         {!started && (
           <div className="nh-in relative z-10 bg-[radial-gradient(ellipse_at_bottom_left,#0b1320f0_30%,transparent_70%)] px-5 pb-4 pt-8 lg:absolute lg:bottom-0 lg:left-0 lg:max-w-[640px] lg:pb-8 lg:pl-6 lg:pr-24 lg:pt-24">
             <h1 className="font-display text-[30px] leading-[1.02] drop-shadow-lg min-[370px]:text-[34px] lg:text-[44px]">
-              Is your landlord breaking the <span className="text-[var(--red)]">heat law</span> right now?
+              {rich(t("hero.title"))}
             </h1>
             <p className="mt-3 text-[15px] text-[#c9d6e5] lg:text-[16px]">
-              Type your address. Get a verdict in about a second, then your building&apos;s record with sources and a ready-to-send complaint in under a minute.
+              {t("hero.text")}
             </p>
             {(cityMeta || cityCount != null) && (
               <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0b1320d9] px-4 py-2.5 text-[15px] backdrop-blur">
@@ -404,18 +404,14 @@ export default function App() {
                 </span>
                 {cityMeta ? (
                   <span>
-                    <b className="font-display text-[var(--red)]">{cityMeta.count.toLocaleString()}</b> heat or hot water complaints to 311 in the {cityMeta.windowDays} days to{" "}
-                    {new Date(cityMeta.asOf).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
+                    {rich(t("count.dated", { n: num(cityMeta.count), days: cityMeta.windowDays, date: day(cityMeta.asOf) }), { b: count })}
                     {cityMeta.dataUpdatedAt && (
-                      <span className="text-[13px] text-[var(--mute)]">
-                        {" "}· city data updated{" "}
-                        {new Date(cityMeta.dataUpdatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
-                      </span>
+                      <span className="text-[13px] text-[var(--mute)]"> · {t("count.updated", { date: day(cityMeta.dataUpdatedAt) })}</span>
                     )}
                   </span>
                 ) : (
                   <span>
-                    <b className="font-display text-[var(--red)]">{cityCount!.toLocaleString()}</b> recent heat or hot water complaints to 311
+                    {rich(t("count.recent", { n: num(cityCount!) }), { b: count })}
                   </span>
                 )}
               </div>
@@ -428,7 +424,7 @@ export default function App() {
                   on the narrowest phones where it might. */}
               {checked != null && (
                 <span className="nh-in ml-2 hidden whitespace-nowrap text-[13px] text-[var(--mute)] min-[360px]:inline">
-                  · {checked.toLocaleString("en-US")} address checks
+                  · {t("count.checks", { n: num(checked) })}
                 </span>
               )}
             </div>

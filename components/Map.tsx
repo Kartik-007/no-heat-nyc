@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Complaint, Geo, PortfolioBuilding } from "@/lib/types";
+import { useSite } from "./I18n";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -76,6 +77,7 @@ function darkenLiberty(map: AnyMap) {
 }
 
 export default function Map({ citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
+  const { t } = useSite();
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<AnyMap>(null);
   const libRef = useRef<AnyMap>(null);
@@ -214,6 +216,12 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     };
   }, []);
 
+  // The map's accessible name, in the site language.
+  const mapLabel = t("map.label");
+  useEffect(() => {
+    whenReady(() => mapRef.current.getCanvas()?.setAttribute("aria-label", mapLabel));
+  }, [mapLabel]);
+
   // citywide dots
   useEffect(() => {
     if (!citywide) return;
@@ -284,7 +292,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
       <div ref={el} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, transition: "opacity .8s ease" }} />
       {loading && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center lg:top-1/3">
-          <span className="animate-pulse text-[13px] text-[var(--mute)]">Loading the map…</span>
+          <span className="animate-pulse text-[13px] text-[var(--mute)]">{t("map.loading")}</span>
         </div>
       )}
     </>

@@ -32,6 +32,7 @@ export type RunState = {
   weather?: Weather;
   verdict?: HeatVerdict;
   explanation?: string;
+  explanationLanguage?: string;
   building?: BuildingRecord;
   lanes: Record<LaneId, LaneState>;
   webRows: ReportRow[];
@@ -93,7 +94,7 @@ export function reducer(s: RunState, a: Action): RunState {
     case "weather":
       return { ...s, weather: e.weather };
     case "verdict":
-      return { ...s, verdict: e.verdict, explanation: e.explanation ?? s.explanation };
+      return { ...s, verdict: e.verdict, explanation: e.explanation ?? s.explanation, explanationLanguage: e.explanation ? e.language ?? "English" : s.explanationLanguage };
     case "building":
       return { ...s, building: e.building };
     case "lane": {
@@ -133,16 +134,4 @@ export function reducer(s: RunState, a: Action): RunState {
     default:
       return s;
   }
-}
-
-export function ago(iso?: string | number): string {
-  if (!iso) return "";
-  const t = typeof iso === "number" ? iso : Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (m < 1) return "just now";
-  if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60);
-  if (h < 48) return `${h} hr ago`;
-  return `${Math.round(h / 24)} days ago`;
 }

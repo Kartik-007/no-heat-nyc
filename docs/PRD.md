@@ -46,7 +46,7 @@
 3. **Building report card:** rows from city data and rows from Tavily web results, visually separated. Every row has a source link. Includes a Freeze Score.
 4. **Landlord portfolio:** owner's other buildings and their complaint counts, lit up on the map.
 5. **Action pack:** 311 complaint text, demand letter, escalation path (HPD, HP Action in Housing Court, tenant union, council member), nearest warm place tonight.
-6. **Multilingual:** action pack and verdict in the chosen language.
+6. **Multilingual:** the site, the verdict and the next steps in the chosen language; the 311 text and demand letter in English.
 
 ## 5. What Claude does
 
@@ -133,7 +133,7 @@ That's hundreds of runs. Pre-run the hero address once and cache it as the demo 
 | Thinks it's one broken boiler | Sees the owner's other buildings and the pattern |
 | Doesn't know what to write or where to go next | Copy-ready 311 text, demand letter, and escalation path |
 | Cold tonight with no plan | Nearest warm place tonight |
-| English-only paperwork | Same pack in their language |
+| English-only information | The site, verdict and next steps in their language |
 
 ## 8. Datasets & APIs
 

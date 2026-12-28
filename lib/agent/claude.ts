@@ -194,7 +194,7 @@ export async function synthesize(args: {
   unit?: string; // already sanitized by the caller
   today?: string; // today's date in New York, written out
   indoorF?: number;
-  language: string;
+  language: string; // of the explanation and escalation; text311 and demandLetter are always in English
   verdict?: HeatVerdict;
   building?: BuildingRecord;
   lanes?: LaneResult[]; // rows mode only; ignored in pack mode
@@ -230,9 +230,9 @@ export async function synthesize(args: {
   const tenantFacts = `Tenant facts (only state what the tenant actually provided; never invent facts about the tenant):
 ${unitLine}
 ${indoorLine}
-- demandLetter: put this exact date on its first line: ${args.today ?? "today's date"} (translate the month name if writing in another language). Never write a "[Date]" placeholder.
-- The tenant's name and contact details are not known: leave blanks in square brackets written in ${args.language} for the signature and sender line, e.g. "[Your name]" and "[Your phone/email]" in English, "[Su nombre]" and "[Su teléfono/correo]" in Spanish.
-- Do not claim a 311 complaint has already been filed. You may say the tenant is filing one, with a blank for the number written in ${args.language} (e.g. "311 service request number: [________]").`;
+- demandLetter: put this exact date on its first line: ${args.today ?? "today's date"}. Never write a "[Date]" placeholder.
+- The tenant's name and contact details are not known: leave blanks in square brackets for the signature and sender line: "[Your name]" and "[Your phone/email]".
+- Do not claim a 311 complaint has already been filed. You may say the tenant is filing one, with a blank for the number (e.g. "311 service request number: [________]").`;
   const b = args.building;
   const nychaRules = b?.nycha
     ? `
@@ -263,7 +263,7 @@ BUILDING TYPE UNKNOWN: the check for whether this is NYCHA public housing did no
   const owner = b?.owner;
   const to = b?.nycha ? "NYCHA property management for the development" : owner?.name ? `"To: ${owner.name}"${owner.headOfficer ? ` (you may add a line "Attn: ${owner.headOfficer}")` : ""}` : `"To the owner:"`;
   const numbersRule = `- Numbers: cite complaint numbers with their exact meaning and say "heat or hot water", not just "heat". Complaint counts lead with the number HPD did not flag as duplicates, with the total including duplicates as the detail. When you cite those counts, use the city record's last30DaysComplaintsSentence and sinceOct1ComplaintsSentence (for example "72 heat or hot water complaints to HPD in the last 30 days, not counting ones HPD flagged as duplicates (167 including duplicates), from 21 apartments and building-wide"). In English text, copy them exactly as written. In text written in another language, translate them faithfully and keep their order: the count HPD did not flag as duplicates first, then the total including duplicates, with HPD named as the one that flagged the duplicates. Never lead with the total including duplicates, and never change the numbers. Never write "from 0 apartments" or "some of them building-wide". In text311 and demandLetter, cite only counts above zero: leave out a complaint count whose lead count (last30DaysLeadCount, sinceOct1LeadCount) is zero, and any other count that is zero (no "0 open violations"); only the explanation may say there are none. Cite violations as "open violations for failing to supply heat or hot water". Never add the "other heating-system" violations into that number. If buildingsOnTaxLot is more than 1, say the counts cover all buildings on the tax lot.`;
-  const packRules = `- Write explanation, text311, demandLetter and escalation in ${args.language}. Keep §27-2029 and numbers as is.
+  const packRules = `- Write explanation and escalation in ${args.language}. Always write text311 and demandLetter in English, whatever that language is: 311 and the owner read them. Keep §27-2029 and numbers as is.
 ${numbersRule}
 - Time: the verdict was computed at ${v?.nowNYC ?? "an unknown time"} New York time. The text may be read later, so never write "right now", "currently", "at the moment", "tonight", "today", "this morning" or "it is night" (or the same in ${args.language}). ${v && !v.required ? `In the explanation, state the time instead: "${when}, ...".` : `State the time instead: "${when}, ...".`}${notRequiredRule}
 - demandLetter: address it ${to}, exactly as written on the registration, with no honorific (no Mr., Ms., Mrs., Sr., Sra.) and no salutation line such as "Dear ...". Do not guess anyone's gender.
@@ -392,7 +392,8 @@ You MUST call the submit_report tool exactly once; do not answer in text.`;
     namedFields,
     explanation: hpdDuplicates(out.explanation ?? ""),
     pack: {
-      language: args.language,
+      language: "English",
+      guideLanguage: args.language,
       text311: hpdDuplicates(out.text311 ?? ""),
       demandLetter: hpdDuplicates(out.demandLetter ?? ""),
       escalation: out.escalation ?? [],
