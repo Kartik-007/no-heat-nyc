@@ -1,16 +1,16 @@
 "use client";
 
-// The Settings menu: site language, larger text, high contrast, reduced motion and hiding the map. The page is accessible without it;
+// The Settings menu: site language, larger text, high contrast, reduced motion, map buttons and hiding the map. The page is accessible without it;
 // these go further for people who want more. Contrast and motion follow the device until the person chooses here. The
 // choices are kept in the browser and put on <html> as data attributes, which app/globals.css reads.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LanguageSelect, useSite } from "./I18n";
 
-export type Display = { text: boolean; contrast: boolean; motion: boolean; map: boolean }; // map: true hides it
+export type Display = { text: boolean; contrast: boolean; motion: boolean; buttons: boolean; map: boolean }; // buttons: move and zoom the map without dragging; map: true hides it
 type Saved = Partial<Display>;
 
 const STORE_KEY = "nh-display";
-const DEFAULTS: Display = { text: false, contrast: false, motion: false, map: false };
+const DEFAULTS: Display = { text: false, contrast: false, motion: false, buttons: false, map: false };
 const DEVICE = { contrast: "(prefers-contrast: more)", motion: "(prefers-reduced-motion: reduce)" } as const;
 
 let saved: Saved | undefined;
@@ -30,6 +30,7 @@ function read(): Display {
     text: saved.text ?? false,
     contrast: saved.contrast ?? matchMedia(DEVICE.contrast).matches,
     motion: saved.motion ?? matchMedia(DEVICE.motion).matches,
+    buttons: saved.buttons ?? false,
     map: saved.map ?? false,
   };
   // The same object while nothing changed, as useSyncExternalStore needs.
@@ -79,7 +80,7 @@ function Globe() {
   );
 }
 
-const OPTIONS = ["text", "contrast", "motion", "map"] as const;
+const OPTIONS = ["text", "contrast", "motion", "buttons", "map"] as const;
 
 // The same condition as the full-screen rule for .nh-sheet in app/globals.css.
 const PHONE = "(max-width: 639px), (max-height: 480px) and (max-width: 1023px)";

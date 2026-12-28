@@ -412,7 +412,7 @@ function Site() {
         }`}
       >
         {!display.map && <>
-        <Map name={mapName} describedBy="map-summary" reduceMotion={display.motion} citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
+        <Map name={mapName} describedBy="map-summary" reduceMotion={display.motion} buttons={display.buttons} started={started} citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
         <p id="map-summary" className="sr-only">{mapSummary}</p>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,#0b1320cc_100%)]" />
         {!mapDown && (

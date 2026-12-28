@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Complaint, Geo, PortfolioBuilding } from "@/lib/types";
+import type { MessageKey } from "@/lib/i18n/en";
 import { useSite } from "./I18n";
 import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -10,6 +11,8 @@ type Props = {
   name: string; // what the map shows, for screen readers
   describedBy: string; // id of the text that sums up its marks
   reduceMotion: boolean; // jump to a place instead of flying there
+  buttons: boolean; // show buttons that move and zoom the map, for people who can't drag or pinch
+  started: boolean; // a report is on screen
   citywide: [number, number][] | null;
   nearby: Complaint[];
   target?: Geo;
@@ -79,7 +82,7 @@ function darkenLiberty(map: AnyMap) {
   }
 }
 
-export default function Map({ name, describedBy, reduceMotion, citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
+export default function Map({ name, describedBy, reduceMotion, buttons, started, citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
   const { t } = useSite();
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<AnyMap>(null);
@@ -238,6 +241,16 @@ export default function Map({ name, describedBy, reduceMotion, citywide, nearby,
     else mapRef.current.flyTo({ ...camera, essential: true });
   };
 
+  const PAN = 140; // pixels per press
+  const press: { key: MessageKey; d: string; go: (m: AnyMap, o: { duration: number }) => void }[] = [
+    { key: "map.in", d: "M12 5v14M5 12h14", go: (m, o) => m.zoomIn(o) },
+    { key: "map.move.up", d: "M12 19V5M6 11l6-6 6 6", go: (m, o) => m.panBy([0, -PAN], o) },
+    { key: "map.out", d: "M5 12h14", go: (m, o) => m.zoomOut(o) },
+    { key: "map.move.left", d: "M19 12H5M11 6l-6 6 6 6", go: (m, o) => m.panBy([-PAN, 0], o) },
+    { key: "map.move.down", d: "M12 5v14M6 13l6 6 6-6", go: (m, o) => m.panBy([0, PAN], o) },
+    { key: "map.move.right", d: "M5 12h14M13 6l6 6-6 6", go: (m, o) => m.panBy([PAN, 0], o) },
+  ];
+
   // citywide dots
   useEffect(() => {
     if (!citywide) return;
@@ -305,6 +318,30 @@ export default function Map({ name, describedBy, reduceMotion, citywide, nearby,
   return (
     <>
       <div ref={el} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, transition: "opacity .8s ease" }} />
+      {/* Laid out like the arrow keys, with zoom on either side of "up". On a phone's landing page the map is only a
+          backdrop behind the text, so they come with the report. */}
+      {buttons && !loading && (
+        <div
+          role="group"
+          aria-label={t("disp.buttons")}
+          className={`absolute z-10 grid-cols-3 gap-1 rounded-xl border border-[var(--edge)] bg-[var(--glass)] p-1 max-lg:bottom-2 max-lg:left-2 lg:top-[var(--head)] ${started ? "grid lg:left-5" : "hidden lg:right-5 lg:grid"}`}
+        >
+          {press.map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              aria-label={t(b.key)}
+              title={t(b.key)}
+              onClick={() => mapRef.current && b.go(mapRef.current, { duration: reduceMotion ? 0 : 300 })}
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-[var(--ice)] hover:bg-[var(--card)]"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d={b.d} />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
       {loading && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center lg:top-1/3">
           <span className="animate-pulse text-[0.8125rem] text-[var(--mute)]">{t("map.loading")}</span>
