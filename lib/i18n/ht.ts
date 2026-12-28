@@ -4,7 +4,11 @@ export const ht: Messages = {
   // page and header
   "page.title": "No Heat NYC: èske yo dwe ba ou chofaj kounye a?",
   "lang.label": "Lang sit la",
-  "form.address.placeholder": "Adrès ou nan NYC, pa egz. 2265 Olinville Ave, Bronx",
+  "live.done": "Rapò ou fini.",
+  "live.report": "Rapò ou",
+  "p.running": "Ap fèt",
+  "p.finished": "Fini",
+  "link.newTab": "ap louvri nan yon nouvo onglè",
   "form.address.label": "Adrès kay ou nan NYC",
   "form.unit.placeholder": "Apt",
   "form.unit.label": "Nimewo apatman (si ou vle)",
@@ -25,7 +29,8 @@ export const ht: Messages = {
   "count.recent": "<b>{n}</b> plent resan bay 311 sou chofaj oswa dlo cho",
   "count.checks": "{n} verifikasyon adrès",
   // map
-  "map.label": "Kat",
+  "map.near": "Kat plent sou chofaj toupre {address}",
+  "map.city": "Kat plent sou chofaj nan tout vil New York",
   "map.loading": "Kat la ap chaje…",
   "map.down": "Kat la pa ka chaje sou aparèy sa a. Rezilta ou yo toujou disponib anba a.",
   "key.label": "Lejann kat la",

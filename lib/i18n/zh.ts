@@ -4,7 +4,11 @@ export const zh: Messages = {
   // page and header
   "page.title": "No Heat NYC：您现在有权获得供暖吗？",
   "lang.label": "网站语言",
-  "form.address.placeholder": "您的纽约市地址，如 2265 Olinville Ave, Bronx",
+  "live.done": "您的报告已完成。",
+  "live.report": "您的报告",
+  "p.running": "进行中",
+  "p.finished": "已完成",
+  "link.newTab": "在新标签页中打开",
   "form.address.label": "您的纽约市街道地址",
   "form.unit.placeholder": "公寓号",
   "form.unit.label": "公寓号（选填）",
@@ -25,7 +29,8 @@ export const zh: Messages = {
   "count.recent": "311 近期收到 <b>{n}</b> 宗供暖或热水投诉",
   "count.checks": "{n} 次地址查询",
   // map
-  "map.label": "地图",
+  "map.near": "{address} 附近的供暖投诉地图",
+  "map.city": "纽约市全市供暖投诉地图",
   "map.loading": "正在加载地图…",
   "map.down": "此设备无法加载地图。您仍可在下方查看结果。",
   "key.label": "地图图例",

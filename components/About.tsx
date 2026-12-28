@@ -6,27 +6,20 @@ import { useEffect, useRef } from "react";
 import { FREEZE_WEIGHTS } from "@/lib/freeze-score";
 import { HEAT_ORDERS, HOT_WATER_ORDERS } from "@/lib/data/building-constants";
 import { CODE_URL, SITE_CONTACT } from "@/lib/site-config";
+import Ext from "./Ext";
 import { rich, useSite } from "./I18n";
 
 const ds = (id: string) => `https://data.cityofnewyork.us/d/${id}`;
 const HEAT_RULES_URL = "https://www.nyc.gov/site/hpd/services-and-information/heat-and-hot-water-information.page";
 
-function A({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-[var(--ice)] underline-offset-2 hover:underline">
-      {children}
-    </a>
-  );
-}
-
 // The linked words of a message (rich) as a link.
-const link = (href: string) => function Link(words: React.ReactNode) { return <A href={href}>{words}</A>; };
+const link = (href: string) => function Link(words: React.ReactNode) { return <Ext href={href}>{words}</Ext>; };
 
 function S({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
   return (
     <section className="mt-5" id={id}>
-      <h3 className="mb-1.5 text-[13px] font-semibold uppercase tracking-wider text-[var(--mute)]">{title}</h3>
-      <div className="space-y-2 text-[14px] leading-relaxed text-[#d5e0ec]">{children}</div>
+      <h3 className="mb-1.5 text-[0.8125rem] font-semibold uppercase tracking-wider text-[var(--mute)]">{title}</h3>
+      <div className="space-y-2 text-[0.875rem] leading-relaxed text-[var(--ink)]">{children}</div>
     </section>
   );
 }
@@ -53,14 +46,14 @@ export function FreezeTable({ inputs }: { inputs?: Record<string, number> }) {
   return (
     // Contained: if a very narrow screen still can't fit it, the table scrolls inside its box, not the page.
     <div className="max-w-full overflow-x-auto">
-    <table className={`w-full border-collapse ${inputs ? "text-[12px] [&_td]:pr-1.5 [&_th]:pr-1.5 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0" : "text-[13px]"}`}>
+    <table className={`w-full border-collapse ${inputs ? "text-[0.8125rem] [&_td]:pr-1.5 [&_th]:pr-1.5 [&_td:last-child]:pr-0 [&_th:last-child]:pr-0" : "text-[0.8125rem]"}`}>
       <thead>
         <tr className="text-left text-[var(--mute)]">
-          <th className="py-1 pr-2 font-semibold">{t("t.input")}</th>
-          {inputs && <th className="py-1 pr-2 text-right font-semibold">{t("t.value")}</th>}
-          <th className="py-1 pr-2 text-right font-semibold">{t("t.cap")}</th>
-          <th className="py-1 pr-2 text-right font-semibold">{t("t.weight")}</th>
-          {inputs && <th className="py-1 text-right font-semibold">{t("t.points")}</th>}
+          <th scope="col" className="py-1 pr-2 font-semibold">{t("t.input")}</th>
+          {inputs && <th scope="col" className="py-1 pr-2 text-right font-semibold">{t("t.value")}</th>}
+          <th scope="col" className="py-1 pr-2 text-right font-semibold">{t("t.cap")}</th>
+          <th scope="col" className="py-1 pr-2 text-right font-semibold">{t("t.weight")}</th>
+          {inputs && <th scope="col" className="py-1 text-right font-semibold">{t("t.points")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -82,7 +75,7 @@ export function FreezeTable({ inputs }: { inputs?: Record<string, number> }) {
         </tr>
       </tbody>
       {inputs && (
-        <caption className="caption-bottom pt-1.5 text-left text-[12px] text-[var(--mute)]">
+        <caption className="caption-bottom pt-1.5 text-left text-[0.8125rem] text-[var(--mute)]">
           {t("t.caption", { n: Math.round(sum) })}
         </caption>
       )}
@@ -98,7 +91,7 @@ export default function AboutLink({ className = "", label, onOpen }: { className
     <button
       type="button"
       onClick={() => (onOpen ? onOpen() : openAbout())}
-      className={`inline-flex min-h-11 items-center text-[13px] text-[var(--ice)] underline-offset-2 hover:underline lg:min-h-0 ${className}`}
+      className={`inline-flex min-h-11 items-center text-[0.8125rem] text-[var(--ice)] underline underline-offset-2 lg:min-h-6 ${className}`}
     >
       {label ?? t("about.link")}
     </button>
@@ -143,14 +136,14 @@ export function AboutSheet() {
       >
         <div className="p-5">
           <div className="flex items-start justify-between gap-3">
-            <h2 id="about-title" className="font-display text-[22px] leading-tight">
+            <h2 id="about-title" className="font-display text-[1.375rem] leading-tight">
               {rich(t("ab.title"))}
             </h2>
             <button
               type="button"
               autoFocus
               onClick={() => ref.current?.close()}
-              className="min-h-11 shrink-0 rounded-lg border border-[var(--line)] px-3 text-[14px] hover:border-[#3a5272]"
+              className="min-h-11 shrink-0 rounded-lg border border-[var(--edge)] px-3 text-[0.875rem] hover:border-[var(--ice)]"
             >
               {t("ab.close")}
             </button>
@@ -214,10 +207,10 @@ export function AboutSheet() {
             <p>
               {SITE_CONTACT.name && SITE_CONTACT.url ? (
                 <>
-                  <A href={SITE_CONTACT.url}>{SITE_CONTACT.name} ↗</A> ·{" "}
+                  <Ext href={SITE_CONTACT.url}>{SITE_CONTACT.name}</Ext> ·{" "}
                 </>
               ) : null}
-              <A href={CODE_URL}>{t("ab.contact.code")} ↗</A>
+              <Ext href={CODE_URL}>{t("ab.contact.code")}</Ext>
             </p>
           </S>
         </div>

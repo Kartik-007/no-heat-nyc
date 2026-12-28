@@ -6,7 +6,11 @@ export const en = {
   // page and header
   "page.title": "No Heat NYC: are you owed heat right now?",
   "lang.label": "Site language",
-  "form.address.placeholder": "Your NYC address, e.g. 2265 Olinville Ave, Bronx",
+  "live.done": "Your report is complete.",
+  "live.report": "Your report",
+  "p.running": "In progress",
+  "p.finished": "Done",
+  "link.newTab": "opens in a new tab",
   "form.address.label": "Your NYC street address",
   "form.unit.placeholder": "Apt",
   "form.unit.label": "Apartment number (optional)",
@@ -27,7 +31,8 @@ export const en = {
   "count.recent": "<b>{n}</b> recent heat or hot water complaints to 311",
   "count.checks": "{n} address checks",
   // map
-  "map.label": "Map",
+  "map.near": "Map of heat complaints near {address}",
+  "map.city": "Map of heat complaints across New York City",
   "map.loading": "Loading the map…",
   "map.down": "The map can't load on this device. Your results still work below.",
   "key.label": "Map key",

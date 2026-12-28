@@ -7,6 +7,8 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 type Props = {
+  name: string; // what the map shows, for screen readers
+  describedBy: string; // id of the text that sums up its marks
   citywide: [number, number][] | null;
   nearby: Complaint[];
   target?: Geo;
@@ -76,7 +78,7 @@ function darkenLiberty(map: AnyMap) {
   }
 }
 
-export default function Map({ citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
+export default function Map({ name, describedBy, citywide, nearby, target, portfolio, onUnavailable, hideCitywide }: Props) {
   const { t } = useSite();
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<AnyMap>(null);
@@ -216,11 +218,20 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     };
   }, []);
 
-  // The map's accessible name, in the site language.
-  const mapLabel = t("map.label");
+  // The map's accessible name and description, in the site language.
   useEffect(() => {
-    whenReady(() => mapRef.current.getCanvas()?.setAttribute("aria-label", mapLabel));
-  }, [mapLabel]);
+    whenReady(() => {
+      const canvas = mapRef.current.getCanvas();
+      canvas?.setAttribute("aria-label", name);
+      canvas?.setAttribute("aria-describedby", describedBy);
+    });
+  }, [name, describedBy]);
+
+  // Jump instead of flying when the device asks for less motion.
+  const goTo = (camera: AnyMap) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) mapRef.current.jumpTo(camera);
+    else mapRef.current.flyTo(camera);
+  };
 
   // citywide dots
   useEffect(() => {
@@ -260,7 +271,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
     if (!target) {
       markerRef.current?.remove();
       markerRef.current = null;
-      whenReady(() => mapRef.current.flyTo({ ...startView(el.current?.clientHeight ?? 0), duration: 2500, essential: true }));
+      whenReady(() => goTo({ ...startView(el.current?.clientHeight ?? 0), duration: 2500 }));
       return;
     }
     whenReady(() => {
@@ -273,15 +284,14 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
       node.innerHTML = "<span></span><span></span><i></i>";
       markerRef.current = new lib.Marker({ element: node }).setLngLat([target.lng, target.lat]).addTo(map);
       // offset center so the building sits left of the side panel
-      const panelW = window.innerWidth >= 1024 ? 460 : 0;
-      map.flyTo({
+      const panelW = window.innerWidth >= 1024 ? (document.querySelector("section.nh-scroll")?.clientWidth ?? 440) + 20 : 0;
+      goTo({
         center: [target.lng, target.lat],
         zoom: 17,
         pitch: 65,
         bearing: 30,
         duration: 4200,
         curve: 1.6,
-        essential: true,
         padding: { left: 0, right: panelW, top: 60, bottom: 0 },
       });
     });
@@ -292,7 +302,7 @@ export default function Map({ citywide, nearby, target, portfolio, onUnavailable
       <div ref={el} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, transition: "opacity .8s ease" }} />
       {loading && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-[38%] flex justify-center lg:top-1/3">
-          <span className="animate-pulse text-[13px] text-[var(--mute)]">{t("map.loading")}</span>
+          <span className="animate-pulse text-[0.8125rem] text-[var(--mute)]">{t("map.loading")}</span>
         </div>
       )}
     </>

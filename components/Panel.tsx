@@ -16,6 +16,7 @@ import { displayAddress } from "@/lib/address";
 import { track } from "@/lib/client/track";
 import type { MessageKey } from "@/lib/i18n/en";
 import type { Translator } from "@/lib/i18n/core";
+import Ext from "./Ext";
 import { rich, useSite } from "./I18n";
 
 // Plain source names for the grey tags in the progress list (the server sends short tool ids; an older recording too).
@@ -31,7 +32,7 @@ const stepText = (l: string) => l.replace(/\s*\(\d+ lanes?\)/i, "").replace(/\bl
 
 // One short sentence under each report section heading: what it is and where it comes from.
 function Lead({ children }: { children: React.ReactNode }) {
-  return <p className="-mt-1 mb-2 text-[12.5px] leading-snug text-[var(--mute)]">{children}</p>;
+  return <p className="-mt-1 mb-2 text-[0.8125rem] leading-snug text-[var(--mute)]">{children}</p>;
 }
 
 // Source dates as the source gave them: a date-only value is a calendar date (no time-zone shift), a month-only value
@@ -98,21 +99,23 @@ function ago(iso: string | number | undefined, { t }: Translator): string {
   return t("ago.day", { n: Math.round(h / 24) });
 }
 
+const replayWords = (recordedAt: number | undefined, site: Translator) => (recordedAt ? site.t("replay.dated", { date: fmtRecorded(recordedAt, site) }) : site.t("replay"));
+
 function ReplayBanner({ recordedAt }: { recordedAt?: number }) {
   const site = useSite();
   return (
-    <div role="status" className="nh-in rounded-xl border border-[#3a5272] bg-[#10233b] px-4 py-3 text-[14px] font-semibold text-[#cfe3ff]">
-      {recordedAt ? site.t("replay.dated", { date: fmtRecorded(recordedAt, site) }) : site.t("replay")}
+    <div className="nh-in rounded-xl border border-[#3a5272] bg-[#10233b] px-4 py-3 text-[0.875rem] font-semibold text-[#cfe3ff]">
+      {replayWords(recordedAt, site)}
     </div>
   );
 }
 
 function Spinner() {
-  return <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-[var(--ice)] border-t-transparent" />;
+  return <span aria-hidden="true" className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-[var(--ice)] border-t-transparent" />;
 }
 function Check() {
   return (
-    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2.5">
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0 text-emerald-400" fill="none" stroke="currentColor" strokeWidth="2.5">
       <path d="M3 8.5l3 3 7-7" />
     </svg>
   );
@@ -123,12 +126,17 @@ export function Card({ children, className = "" }: { children: React.ReactNode; 
 }
 
 function H({ children }: { children: React.ReactNode }) {
-  return <h4 className="mb-2 text-[13px] font-semibold uppercase tracking-wider text-[var(--mute)]">{children}</h4>;
+  return <h2 className="mb-2 text-[0.8125rem] font-semibold uppercase tracking-wider text-[var(--mute)]">{children}</h2>;
+}
+
+// The heading of a part of a card.
+function H3({ children, className = "text-[var(--ice)]" }: { children: React.ReactNode; className?: string }) {
+  return <h3 className={`mb-1 text-[0.8125rem] font-semibold uppercase tracking-wider ${className}`}>{children}</h3>;
 }
 
 export function Shimmer({ lines = 3 }: { lines?: number }) {
   return (
-    <div className="nh-card space-y-2">
+    <div aria-hidden="true" className="nh-card space-y-2">
       {Array.from({ length: lines }).map((_, i) => (
         <div key={i} className="nh-shimmer h-3.5 rounded" style={{ width: `${90 - i * 18}%` }} />
       ))}
@@ -144,37 +152,46 @@ function recordedLabel(s: RunState, { t, clock, date }: Translator) {
   return t("v.recorded", { date: [day, clock(v.nowNYC)].filter(Boolean).join(", ") });
 }
 
+function headline(v: NonNullable<RunState["verdict"]>, demo: boolean, { t }: Translator): string {
+  const min = v.minIndoorF;
+  if (!v.required) return t(demo ? "v.noThen" : "v.noNow");
+  return min ? t(demo ? "v.yesThenMin" : "v.yesNowMin", { min }) : t(demo ? "v.yesThen" : "v.yesNow");
+}
+
+/** The verdict as a screen reader hears it when it arrives (components/App.tsx). */
+export function verdictWords(s: RunState, demo: boolean, recordedAt: number | undefined, site: Translator): string {
+  const v = s.verdict!;
+  const reading = v.indoorF != null ? site.t(v.violation ? "v.violation" : "v.within", { n: v.indoorF }) : "";
+  return [demo ? replayWords(recordedAt, site) : "", `${headline(v, demo, site)}.`, reading].filter(Boolean).join(" ");
+}
+
 function VerdictCard({ s, demo }: { s: RunState; demo?: boolean }) {
   const v = s.verdict!;
   const yes = v.required;
   const site = useSite();
   const { t, text } = site;
-  const min = v.minIndoorF;
-  const headline = yes
-    ? min ? t(demo ? "v.yesThenMin" : "v.yesNowMin", { min }) : t(demo ? "v.yesThen" : "v.yesNow")
-    : t(demo ? "v.noThen" : "v.noNow");
   // The AI's explanation is in the language chosen when the check ran. In any other, the rule's own sentence is shown.
   const explanation = s.explanation && (s.explanationLanguage ?? "English") === site.language ? s.explanation : "";
   return (
-    <section className={`nh-in rounded-2xl p-5 ${yes ? "bg-[var(--red)] text-white shadow-[0_10px_40px_-10px_#ff4a3d99]" : "bg-[var(--card)]"}`}>
-      <div className="mb-1 text-[12px] font-semibold uppercase tracking-widest opacity-80">{t("v.check")} · {demo ? recordedLabel(s, site) : site.clock(v.nowNYC)}</div>
-      <h2 className="font-display text-[26px] leading-[1.05]">
-        {headline}
+    <section className={`nh-in rounded-2xl p-5 ${yes ? "bg-[var(--red-solid)] text-white shadow-[0_10px_40px_-10px_#ff4a3d99]" : "bg-[var(--card)]"}`}>
+      <div className="mb-1 text-[0.8125rem] font-semibold uppercase tracking-widest">{t("v.check")} · {demo ? recordedLabel(s, site) : site.clock(v.nowNYC)}</div>
+      <h2 className="font-display text-[1.625rem] leading-[1.05]">
+        {headline(v, !!demo, site)}
       </h2>
-      <p className="mt-2 text-[14px] opacity-90">
+      <p className="mt-2 text-[0.875rem]">
         {t("v.outside", { n: Math.round(v.outdoorF) })}{s.weather?.source ? ` (${s.weather.source})` : ""}.{explanation ? "" : ` ${text(v.reason)}`}
       </p>
       {v.indoorF != null && (
-        <div className={`mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[14px] font-semibold ${v.violation ? "bg-white text-[var(--red)]" : "bg-black/20"}`}>
+        <div className={`mt-3 inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[0.875rem] font-semibold ${v.violation ? "bg-white text-[#c8281c]" : "bg-black/20"}`}>
           {t(v.violation ? "v.violation" : "v.within", { n: v.indoorF })}
         </div>
       )}
       {explanation ? (
-        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[14px] leading-relaxed">{leadWithNonDup(explanation)}</p>
+        <p className="nh-in mt-3 border-t border-white/25 pt-3 text-[0.875rem] leading-relaxed">{leadWithNonDup(explanation)}</p>
       ) : s.running && !s.explanation ? (
-        <div className="mt-3 space-y-1.5 border-t border-white/25 pt-3">
-          <div className="nh-shimmer-light h-3 w-11/12 rounded" />
-          <div className="nh-shimmer-light h-3 w-8/12 rounded" />
+        <div aria-hidden="true" className="mt-3 space-y-1.5 border-t border-white/25 pt-3">
+          <div aria-hidden="true" className="nh-shimmer-light h-3 w-11/12 rounded" />
+          <div aria-hidden="true" className="nh-shimmer-light h-3 w-8/12 rounded" />
         </div>
       ) : null}
     </section>
@@ -196,41 +213,43 @@ function ProgressCard({ s }: { s: RunState }) {
     <Card>
       <H>{t("p.title")} {s.doneMs ? <span className="normal-case tracking-normal text-[var(--ice)]">· {t("p.done", { n: (s.doneMs / 1000).toFixed(1) })}</span> : null}</H>
       <Lead>{t("p.lead")}</Lead>
-      <ol className="space-y-1.5 text-[14px]">
+      <ol className="space-y-1.5 text-[0.875rem]">
         {s.steps.map((st, i) => {
           const last = i === s.steps.length - 1 && s.running;
           return (
             <li key={i} className="nh-in flex items-center gap-2">
               {last ? <Spinner /> : <Check />}
+              <span className="sr-only">{t(last ? "p.running" : "p.finished")}: </span>
               <span className={last ? "text-[var(--ink)]" : "text-[var(--mute)]"}>{text(stepText(st.label))}</span>
-              {st.tool && <span className="ml-auto shrink-0 pl-2 text-right text-[11px] text-[#5f7896]">{TOOL_NAME[st.tool] ? t(TOOL_NAME[st.tool]) : TOOL_BRAND[st.tool] ?? st.tool}</span>}
+              {st.tool && <span className="ml-auto shrink-0 pl-2 text-right text-[0.75rem] text-[var(--dim)]">{TOOL_NAME[st.tool] ? t(TOOL_NAME[st.tool]) : TOOL_BRAND[st.tool] ?? st.tool}</span>}
             </li>
           );
         })}
       </ol>
       {s.cutShort && (
-        <div className="mt-2 text-[13px] text-[var(--mute)]">{t("p.cut")}</div>
+        <div className="mt-2 text-[0.8125rem] text-[var(--mute)]">{t("p.cut")}</div>
       )}
       {anyLane && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid gap-2 min-[360px]:grid-cols-2">
           {LANES.map((l) => {
             const ls0 = s.lanes[l.id];
             const ls = pausedLane(ls0) ? { ...ls0, status: "idle" as const } : ls0;
             return (
               <div
                 key={l.id}
-                className={`rounded-lg border px-2.5 py-2 text-[13px] transition-colors ${l.id === "dossier" ? "col-span-2" : ""} ${
+                className={`rounded-lg border px-2.5 py-2 text-[0.8125rem] transition-colors ${l.id === "dossier" ? "min-[360px]:col-span-2" : ""} ${
                   ls.status === "done" ? "border-[#2b4a6b] bg-[#13263f]" : ls.status === "error" ? "border-[#5a2a2a]" : "border-[var(--line)]"
                 }`}
               >
                 <div className="flex items-center gap-1.5 font-semibold">
-                  {ls.status === "done" ? <Check /> : ls.status === "idle" || ls.status === "unfinished" ? <span className="h-3.5 w-3.5 rounded-full border border-[var(--line)]" /> : ls.status === "error" ? <span className="text-[var(--red)]">!</span> : <Spinner />}
+                  {ls.status === "done" ? <Check /> : ls.status === "idle" || ls.status === "unfinished" ? <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded-full border border-[var(--edge)]" /> : ls.status === "error" ? <span aria-hidden="true" className="text-[var(--red)]">!</span> : <Spinner />}
                   {t(`lane.${l.id}`)}
                   {l.id === "dossier" && (ls.status === "start" || ls.status === "progress") && (
-                    <span className="ml-auto text-[10.5px] font-normal uppercase tracking-wider text-[var(--ice)]">{t("p.research")}</span>
+                    <span className="ml-auto text-[0.75rem] font-normal uppercase tracking-wider text-[var(--ice)]">{t("p.research")}</span>
                   )}
                 </div>
-                <div className="mt-0.5 truncate text-[11.5px] text-[var(--mute)]">
+                <div className="mt-0.5 text-[0.75rem] text-[var(--mute)] [overflow-wrap:anywhere]">
+                  {(ls.status === "start" || ls.status === "progress") && <span className="sr-only">{t("p.running")}: </span>}
                   {l.id === "warm" && s.warm && s.warm.source !== "tavily"
                     ? `${t("tag.city")} · ${s.warm.name}`
                     : ls.status === "done"
@@ -268,9 +287,9 @@ function WebWaiting({ s }: { s: RunState }) {
       : t("r.web.searching");
   return (
     <div className="space-y-2 py-2">
-      <div className="flex items-center gap-2 text-[12.5px] text-[var(--mute)]"><Spinner /> {text}</div>
-      {!s.webRowsSeen && <div className="nh-shimmer h-3.5 w-10/12 rounded" />}
-      {!s.webRowsSeen && <div className="nh-shimmer h-3.5 w-7/12 rounded" />}
+      <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--mute)]"><Spinner /> {text}</div>
+      {!s.webRowsSeen && <div aria-hidden="true" className="nh-shimmer h-3.5 w-10/12 rounded" />}
+      {!s.webRowsSeen && <div aria-hidden="true" className="nh-shimmer h-3.5 w-7/12 rounded" />}
     </div>
   );
 }
@@ -301,55 +320,55 @@ function Row({ r: raw, warmUrl }: { r: ReportRow; warmUrl?: string }) {
       <span className="chip chip-t">Tavily · {t(laneTag(r, warmUrl))}</span>
     );
   const meta = (
-    <div className="mt-0.5 text-[11.5px] text-[#6f85a1]">
+    <div className="mt-0.5 text-[0.75rem] text-[var(--dim)]">
       {r.sourceName}
       {r.date && fmtDate(r.date, site) ? ` · ${fmtDate(r.date, site)}` : r.kind === "web" ? ` · ${t("r.noDate")}` : ""}
-      {r.foundAt ? ` · ${t("p.found", { when: found(r.foundAt) })}` : ""} ↗
+      {r.foundAt ? ` · ${t("p.found", { when: found(r.foundAt) })}` : ""}<span aria-hidden="true"> ↗</span>
     </div>
   );
   if (long)
     return (
-      <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in !block">
+      <div className="nh-row nh-in !block">
         <div className="flex items-center justify-between gap-2">
-          <span lang={words} className={`text-[11.5px] font-semibold text-[var(--mute)] ${r.kind === "city" ? "uppercase tracking-wide" : "text-[12.5px]"}`}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span>
+          <span lang={words} className={`text-[0.75rem] font-semibold text-[var(--mute)] ${r.kind === "city" ? "uppercase tracking-wide" : "text-[0.8125rem]"}`}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span>
           {chip}
         </div>
-        <div lang={words} className="mt-0.5 text-[14px] leading-snug text-[var(--ink)] group-hover:underline">{r.value}</div>
-        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic leading-snug text-[#c9d6e5]">“{r.quote}”</div>}
-        {r.kind === "city" && r.detail && <div className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
+        <div className="mt-0.5 text-[0.875rem] leading-snug text-[var(--ink)]"><Ext row href={r.url}><span lang={words}>{r.value}</span></Ext></div>
+        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[0.8125rem] italic leading-snug text-[var(--ink)]">“{r.quote}”</div>}
+        {r.kind === "city" && r.detail && <div className="mt-0.5 text-[0.8125rem] text-[var(--mute)]">{r.detail}</div>}
         {meta}
-      </a>
+      </div>
     );
   return (
-    <a href={r.url} target="_blank" rel="noopener noreferrer" className="nh-row group nh-in">
+    <div className="nh-row nh-in">
       <div className="min-w-0 flex-1">
-        <div lang={words} className="text-[14px] text-[var(--ink)] group-hover:underline">{r.kind === "city" ? r.label : sentenceCase(r.label)}</div>
-        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[13px] italic text-[#c9d6e5]">“{r.quote}”</div>}
-        {r.detail && !r.quote && <div lang={words} className="mt-0.5 text-[12.5px] text-[var(--mute)]">{r.detail}</div>}
+        <div className="text-[0.875rem] text-[var(--ink)]"><Ext row href={r.url}><span lang={words}>{r.kind === "city" ? r.label : sentenceCase(r.label)}</span></Ext></div>
+        {r.quote && <div lang={words} className="mt-1 border-l-2 border-[#ffb3ab55] pl-2 text-[0.8125rem] italic text-[var(--ink)]">“{r.quote}”</div>}
+        {r.detail && !r.quote && <div lang={words} className="mt-0.5 text-[0.8125rem] text-[var(--mute)]">{r.detail}</div>}
         {meta}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        {r.value && <span lang={words} className="font-display text-[16px] leading-none">{r.value}</span>}
+        {r.value && <span lang={words} className="font-display text-[1rem] leading-none">{r.value}</span>}
         {chip}
       </div>
-    </a>
+    </div>
   );
 }
 
 function FreezeDial({ score }: { score: number }) {
   const r = 34, c = 2 * Math.PI * r, frac = Math.max(0, Math.min(100, score)) / 100;
   return (
-    <div className="relative h-[84px] w-[84px] shrink-0">
-      <svg viewBox="0 0 84 84" className="h-full w-full -rotate-90">
-        <circle cx="42" cy="42" r={r} fill="none" stroke="#24364f" strokeWidth="8" />
+    <div aria-hidden="true" className="relative h-[5.25rem] w-[5.25rem] shrink-0">
+      <svg aria-hidden="true" viewBox="0 0 84 84" className="h-full w-full -rotate-90">
+        <circle cx="42" cy="42" r={r} fill="none" stroke="var(--line)" strokeWidth="8" />
         <circle
-          cx="42" cy="42" r={r} fill="none" stroke="#ff4a3d" strokeWidth="8" strokeLinecap="round"
+          cx="42" cy="42" r={r} fill="none" stroke="var(--red)" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - frac)} style={{ transition: "stroke-dashoffset 1.2s ease" }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-[24px] leading-none">{Math.round(score)}</span>
-        <span className="text-[10px] text-[var(--mute)]">/100</span>
+        <span className="font-display text-[1.5rem] leading-none">{Math.round(score)}</span>
+        <span className="text-[0.75rem] text-[var(--mute)]">/100</span>
       </div>
     </div>
   );
@@ -370,25 +389,23 @@ function scoreShown(b: NonNullable<RunState["building"]>) {
 function NychaUnknownNotice() {
   const { t } = useSite();
   return (
-    <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[13px] leading-snug">
+    <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[0.8125rem] leading-snug">
       <div className="font-semibold text-[#ffd27a]">{t("nycha.unknown.title")}</div>
       <p className="mt-1">
         {rich(t("nycha.unknown.text"), { a: phone })}
       </p>
-      <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0">
-        {t("nycha.link")} ↗
-      </a>
+      <Ext href={NYCHA_CCC_URL} className="mt-1 inline-flex min-h-11 items-center gap-1 lg:min-h-0">{t("nycha.link")}</Ext>
     </div>
   );
 }
 
 // NYCHA's phone number inside a message.
-const phone = (n: React.ReactNode) => <a href="tel:+17187077771" className="font-semibold text-[var(--ice)] hover:underline">{n}</a>;
+const phone = (n: React.ReactNode) => <a href="tel:+17187077771" className="font-semibold text-[var(--ice)] underline underline-offset-2">{n}</a>;
 
 function NychaNotice() {
   const { t } = useSite();
   return (
-    <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[13px] leading-snug">
+    <div className="nh-in mb-3 rounded-lg border border-[#ffb02066] bg-[#ffb0201a] p-3 text-[0.8125rem] leading-snug">
       <div className="font-semibold text-[#ffd27a]">{t("nycha.title")}</div>
       <p className="mt-1">
         {t("nycha.text")}
@@ -396,9 +413,7 @@ function NychaNotice() {
       <p className="mt-1">
         {rich(t("nycha.call"), { a: phone })}
       </p>
-      <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0">
-        {t("nycha.link")} ↗
-      </a>
+      <Ext href={NYCHA_CCC_URL} className="mt-1 inline-flex min-h-11 items-center gap-1 lg:min-h-0">{t("nycha.link")}</Ext>
     </div>
   );
 }
@@ -418,12 +433,12 @@ function FreezeScoreButton({ score, open, onToggle }: { score: number; open: boo
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      aria-controls="freeze-detail"
-      aria-label={t("r.score.label", { n: Math.round(score), action })}
-      className="shrink-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ice)]"
+      aria-controls={open ? "freeze-detail" : undefined}
+      className="shrink-0 rounded-xl"
     >
+      <span className="sr-only">{t("r.score.label", { n: Math.round(score), action })}</span>
       <FreezeDial score={score} />
-      <span className="mt-0.5 block text-center text-[11px] text-[var(--ice)] underline-offset-2 hover:underline">{action}</span>
+      <span aria-hidden="true" className="mt-0.5 block text-center text-[0.75rem] text-[var(--ice)] underline underline-offset-2">{action}</span>
     </button>
   );
 }
@@ -448,20 +463,20 @@ function ReportCard({ s }: { s: RunState }) {
         {shown ? (
           <FreezeScoreButton score={b.freezeScore} open={freezeOpen} onToggle={() => setFreezeOpen((o) => !o)} />
         ) : (
-          <div className="flex h-[84px] w-[84px] shrink-0 flex-col items-center justify-center rounded-full border-[8px] border-[#24364f] text-center">
-            <span className="font-display text-[20px] leading-none">–</span>
-            <span className="text-[10px] text-[var(--mute)]">{t("r.notScored")}</span>
+          <div className="flex h-[5.25rem] w-[5.25rem] shrink-0 flex-col items-center justify-center rounded-full border-[8px] border-[#24364f] text-center">
+            <span className="font-display text-[1.25rem] leading-none">–</span>
+            <span className="text-[0.75rem] text-[var(--mute)]">{t("r.notScored")}</span>
           </div>
         )}
         <div className="min-w-0">
           <H>{t("r.title")}</H>
           <Lead>{t("r.lead")}</Lead>
-          <div className="font-display text-[17px] leading-tight">{displayAddress(b.geo.label)}</div>
-          {units && <div className="mt-0.5 text-[13px] text-[var(--ink)]">{units}</div>}
-          <div className="mt-1 text-[13px] text-[var(--mute)]">{complaintLine}</div>
+          <div className="font-display text-[1.0625rem] leading-tight">{displayAddress(b.geo.label)}</div>
+          {units && <div className="mt-0.5 text-[0.8125rem] text-[var(--ink)]">{units}</div>}
+          <div className="mt-1 text-[0.8125rem] text-[var(--mute)]">{complaintLine}</div>
         </div>
       </div>
-      <p className="mt-2 text-[12px] leading-snug text-[var(--mute)]">
+      <p className="mt-2 text-[0.8125rem] leading-snug text-[var(--mute)]">
         {shown
           ? t("r.score.about")
           : b.nycha
@@ -472,7 +487,7 @@ function ReportCard({ s }: { s: RunState }) {
       </p>
       {shown && freezeOpen && (
         <div id="freeze-detail" className="nh-in mt-2 rounded-lg bg-[var(--bg)] p-3">
-          <div className="mb-1 text-[12.5px] text-[var(--mute)]">
+          <div className="mb-1 text-[0.8125rem] text-[var(--mute)]">
             {t("r.score.inputs", { n: Math.round(b.freezeScore) })}
           </div>
           <FreezeTable inputs={b.freezeInputs} />
@@ -480,28 +495,28 @@ function ReportCard({ s }: { s: RunState }) {
         </div>
       )}
       <div className="mt-3">
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">{t("r.city")}</div>
+        <H3 className="text-[var(--ice)]">{t("r.city")}</H3>
         <Lead>{t("r.city.lead")}</Lead>
         {b.rows.map((r) => <Row key={r.id} r={ownerRow(displayCityRow(r, b))} />)}
-        {dates && <p className="pt-1.5 text-[12px] text-[var(--mute)]">{dates}</p>}
+        {dates && <p className="pt-1.5 text-[0.8125rem] text-[var(--mute)]">{dates}</p>}
       </div>
       <div className="mt-3">
-        <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">{t("r.web")}</div>
+        <H3 className="text-[#ffb3ab]">{t("r.web")}</H3>
         <Lead>{t("r.web.lead")}</Lead>
-        <div className="mb-1 text-[12px] leading-snug text-[var(--mute)]">{t("r.web.note")}{english ? "" : ` ${t("r.web.english")}`}</div>
-        {s.webNotice && <div className="py-2 text-[13px] text-[var(--mute)]">{text(s.webNotice)}</div>}
+        <div className="mb-1 text-[0.8125rem] leading-snug text-[var(--mute)]">{t("r.web.note")}{english ? "" : ` ${t("r.web.english")}`}</div>
+        {s.webNotice && <div className="py-2 text-[0.8125rem] text-[var(--mute)]">{text(s.webNotice)}</div>}
         {s.webRows.length ? (
           s.webRows.map((r) => <Row key={r.id} r={r} warmUrl={s.warm?.url} />)
         ) : s.webNotice ? null : s.running ? (
           <WebWaiting s={s} />
         ) : s.cutShort || s.webErrors?.length ? null : (
-          <div className="py-2 text-[13px] text-[var(--mute)]">{t("r.web.none")}</div>
+          <div className="py-2 text-[0.8125rem] text-[var(--mute)]">{t("r.web.none")}</div>
         )}
         {s.webErrors?.map((m, i) => (
-          <div key={i} role="status" className="py-1.5 text-[13px] text-[var(--mute)]">{text(m)}</div>
+          <div key={i} className="py-1.5 text-[0.8125rem] text-[var(--mute)]">{text(m)}</div>
         ))}
         {s.webRows.length > 0 && s.running && dossierRunning(s) && (
-          <div className="flex items-center gap-2 py-2 text-[12.5px] text-[var(--mute)]"><Spinner /> {t("r.web.dossier")}</div>
+          <div className="flex items-center gap-2 py-2 text-[0.8125rem] text-[var(--mute)]"><Spinner /> {t("r.web.dossier")}</div>
         )}
       </div>
     </Card>
@@ -532,70 +547,52 @@ function OwnerCard({ s }: { s: RunState }) {
       <Lead>{t("o.lead")}</Lead>
       {o && (
         <>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--ice)]">{t("o.states")}</div>
+          <H3 className="text-[var(--ice)]">{t("o.states")}</H3>
           {regPeople.map((p) => (
-            <a
-              key={p.name + p.role}
-              href={regUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[13.5px] hover:underline lg:min-h-0"
-            >
-              <span className="min-w-0">{displayName(p.name)}</span>
-              <span className="shrink-0 text-right text-[12.5px] text-[var(--mute)]">
+            <div key={p.name + p.role} className="relative flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[0.84375rem] lg:min-h-0">
+              <span className="min-w-0">{regUrl ? <Ext row href={regUrl}>{displayName(p.name)}</Ext> : displayName(p.name)}</span>
+              <span className="shrink-0 text-right text-[0.8125rem] text-[var(--mute)]">
                 {text(p.role)}
-                {p.title && p.title.toLowerCase() !== p.role.toLowerCase() ? ` (${p.title})` : ""} ↗
+                {p.title && p.title.toLowerCase() !== p.role.toLowerCase() ? ` (${p.title})` : ""}<span aria-hidden="true"> ↗</span>
               </span>
-            </a>
+            </div>
           ))}
-          {o.businessAddress && <div className="border-t border-[var(--line)] py-1.5 text-[12.5px] text-[var(--mute)]">{t("o.address", { address: displayAddress(o.businessAddress) })}</div>}
+          {o.businessAddress && <div className="border-t border-[var(--line)] py-1.5 text-[0.8125rem] text-[var(--mute)]">{t("o.address", { address: displayAddress(o.businessAddress) })}</div>}
           {web.length > 0 && (
             <div className="mt-2">
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#ffb3ab]">{t("o.web")}</span>
+                <H3 className="text-[#ffb3ab]">{t("o.web")}</H3>
                 <span className="chip chip-t">Tavily · {t("tag.entity")}</span>
               </div>
               {web.map((p) => (
-                <a
-                  key={p.name + p.source}
-                  href={p.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[13px] hover:underline lg:min-h-0"
-                >
-                  <span className="min-w-0">{displayName(p.name)} <span className="text-[var(--mute)]">· {text(p.role)}</span></span>
-                  <span className="shrink-0 text-[12px] text-[var(--mute)]">{hostOf(p.source)} ↗</span>
-                </a>
+                <div key={p.name + p.source} className="relative flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[0.8125rem] lg:min-h-0">
+                  <span className="min-w-0"><Ext row href={p.source}>{displayName(p.name)}</Ext> <span className="text-[var(--mute)]">· {text(p.role)}</span></span>
+                  <span className="shrink-0 text-[0.8125rem] text-[var(--mute)]">{hostOf(p.source)}<span aria-hidden="true"> ↗</span></span>
+                </div>
               ))}
             </div>
           )}
           {related.length > 0 && (
             <div className="mt-2">
-              <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--mute)]">{t("o.related")}</div>
+              <H3 className="text-[var(--mute)]">{t("o.related")}</H3>
               {related.map((c) => (
-                <a
-                  key={c.name + c.source}
-                  href={c.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[13px] hover:underline lg:min-h-0"
-                >
-                  <span className="min-w-0">{displayName(c.name)}</span>
-                  <span className="shrink-0 text-[12px] text-[var(--mute)]">{hostOf(c.source)} ↗</span>
-                </a>
+                <div key={c.name + c.source} className="relative flex min-h-11 items-center justify-between gap-2 border-t border-[var(--line)] py-1.5 text-[0.8125rem] lg:min-h-0">
+                  <span className="min-w-0"><Ext row href={c.source}>{displayName(c.name)}</Ext></span>
+                  <span className="shrink-0 text-[0.8125rem] text-[var(--mute)]">{hostOf(c.source)}<span aria-hidden="true"> ↗</span></span>
+                </div>
               ))}
             </div>
           )}
-          <p className="mb-2 mt-2 text-[11.5px] text-[var(--mute)]">{t("o.note")}</p>
+          <p className="mb-2 mt-2 text-[0.75rem] text-[var(--mute)]">{t("o.note")}</p>
         </>
       )}
       {!!b.portfolio?.length && (
         <>
-          <div className="mb-1 text-[13px] text-[var(--mute)]">
-            {t(b.portfolioCapped ? "o.othersCapped" : "o.others", { n: b.portfolio.length })} · {text(portfolioDetail(b.portfolio, !!b.portfolioCapped))} <span className="text-[11px]">{t("o.gold")}</span>
+          <div className="mb-1 text-[0.8125rem] text-[var(--mute)]">
+            {t(b.portfolioCapped ? "o.othersCapped" : "o.others", { n: b.portfolio.length })} · {text(portfolioDetail(b.portfolio, !!b.portfolioCapped))} <span className="text-[0.75rem]">{t("o.gold")}</span>
           </div>
-          {b.portfolio.slice(0, 6).map((p) => (
-            <div key={p.bbl} className="flex justify-between border-t border-[var(--line)] py-1.5 text-[13.5px]">
+          {b.portfolio.map((p) => (
+            <div key={p.bbl} className="flex justify-between border-t border-[var(--line)] py-1.5 text-[0.84375rem]">
               <span>{p.address}</span>
               <span className="text-[#ffb020]">{num(pc.of(p))}</span>
             </div>
@@ -621,6 +618,8 @@ function CopyBtn({ text, selectTarget, pack }: { text: string; selectTarget: Rea
     timer.current = setTimeout(() => setState("idle"), ms);
   };
   return (
+    <>
+    <span role="status" className="sr-only">{state === "ok" ? t("a.copied") : state === "fail" ? t("a.copyFail") : ""}</span>
     <button
       type="button"
       onClick={async () => {
@@ -646,11 +645,11 @@ function CopyBtn({ text, selectTarget, pack }: { text: string; selectTarget: Rea
           show("fail", 4000);
         }
       }}
-      aria-live="polite"
-      className="min-h-11 rounded-md bg-[var(--ink)] px-3 py-1.5 text-[13px] font-semibold text-[var(--bg)] hover:opacity-90 lg:min-h-0"
+      className="min-h-11 rounded-md bg-[var(--ink)] px-3 py-1.5 text-[0.8125rem] font-semibold text-[var(--bg)] hover:opacity-90 lg:min-h-0"
     >
       {state === "ok" ? t("a.copied") : state === "fail" ? t("a.copyFail") : t("a.copy")}
     </button>
+    </>
   );
 }
 
@@ -708,42 +707,60 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
         <H>{t("a.title")}</H>
       </div>
       <Lead>{t("a.lead")}</Lead>
-      <div className="mb-3 flex flex-wrap gap-1.5">
+      <div
+        role="tablist"
+        aria-label={t("a.title")}
+        className="mb-3 flex flex-wrap gap-1.5"
+        onKeyDown={(e) => {
+          const at = tabs.findIndex((x) => x.id === tab);
+          const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key];
+          if (to === undefined) return;
+          e.preventDefault();
+          const next = tabs[(to + tabs.length) % tabs.length].id;
+          setTab(next);
+          document.getElementById(`tab-${next}`)?.focus();
+        }}
+      >
         {tabs.map((t) => (
           <button
             key={t.id}
+            id={`tab-${t.id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls="tab-panel"
+            tabIndex={tab === t.id ? 0 : -1}
             onClick={() => setTab(t.id)}
-            className={`min-h-11 rounded-lg border px-3 py-1.5 text-[13px] transition-colors lg:min-h-0 ${
-              tab === t.id ? "border-[var(--ink)] bg-[var(--ink)] font-semibold text-[var(--bg)]" : "border-[var(--line)] text-[var(--ink)] hover:border-[#3a5272]"
+            className={`min-h-11 rounded-lg border px-3 py-1.5 text-[0.8125rem] transition-colors lg:min-h-0 ${
+              tab === t.id ? "border-[var(--ink)] bg-[var(--ink)] font-semibold text-[var(--bg)]" : "border-[var(--edge)] text-[var(--ink)] hover:border-[var(--ice)]"
             }`}
           >
             {t.label}
           </button>
         ))}
       </div>
-      {p?.notice && <p className="mb-2 text-[12.5px] text-[#ffd27a]">{tr(p.notice)}</p>}
-      {p && !english && (tab === "311" || tab === "letter") && <p className="mb-1.5 text-[12.5px] text-[#cfe3ff]">{t("a.english")}</p>}
+      <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={0} className="rounded-lg">
+      {p?.notice && <p className="mb-2 text-[0.8125rem] text-[#ffd27a]">{tr(p.notice)}</p>}
+      {p && !english && (tab === "311" || tab === "letter") && <p className="mb-1.5 text-[0.8125rem] text-[#cfe3ff]">{t("a.english")}</p>}
       {p && !p.template && (tab === "311" || tab === "letter") && (
-        <p className="mb-1.5 text-[12px] text-[var(--mute)]">{t("a.ai")}</p>
+        <p className="mb-1.5 text-[0.8125rem] text-[var(--mute)]">{t("a.ai")}</p>
       )}
-      <div ref={contentRef} className="rounded-lg bg-[var(--bg)] p-3 text-[13.5px] leading-relaxed">
+      <div ref={contentRef} className="rounded-lg bg-[var(--bg)] p-3 text-[0.84375rem] leading-relaxed">
         {tab === "esc" && p ? (
           <ol className="space-y-3">
             {steps.map((e, i) => (
               <li key={i} className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2.5">
-                <span aria-hidden="true" className="mt-px flex h-6 w-6 items-center justify-center rounded-full bg-[var(--red)] text-[12px] font-bold text-white">
+                <span aria-hidden="true" className="mt-px flex h-6 w-6 items-center justify-center rounded-full bg-[var(--red-solid)] text-[0.8125rem] font-bold text-white">
                   {i + 1}
                 </span>
                 <div className="min-w-0">
                   <div className="font-semibold leading-snug">{stepTitle(e.step) || e.who}</div>
-                  <div className="mt-0.5 text-[13px] text-[var(--mute)]">
+                  <div className="mt-0.5 text-[0.8125rem] text-[var(--mute)]">
                     {stepTitle(e.step) ? <><span className="text-[var(--ink)]">{e.who}</span>: </> : null}
                     {e.how}
                   </div>
                   {e.url && (
-                    <a className="inline-flex min-h-11 items-center text-[13px] text-[var(--ice)] hover:underline lg:mt-0.5 lg:min-h-0" href={e.url} target="_blank" rel="noopener noreferrer">
-                      {linkLabel(e.url, site)} ↗
-                    </a>
+                    <Ext href={e.url} className="inline-flex min-h-11 items-center gap-1 text-[0.8125rem] lg:mt-0.5 lg:min-h-6">{linkLabel(e.url, site)}</Ext>
                   )}
                 </div>
               </li>
@@ -752,26 +769,22 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
         ) : tab === "warm" ? (
           warm ? (
             <div>
-              {warm.source === "dataset" && <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--mute)]">{t("w.title")}</div>}
+              {warm.source === "dataset" && <div className="text-[0.8125rem] font-semibold uppercase tracking-wider text-[var(--mute)]">{t("w.title")}</div>}
               <div className="font-semibold">{warm.name}</div>
               <div className="text-[var(--mute)]">{warm.address}</div>
               {warm.source === "dataset" && warm.hours && <div className="text-[var(--mute)]">{t("w.hours", { hours: tr(warm.hours) })}</div>}
               {miles && <div className="text-[var(--ice)]">{miles}</div>}
               {warm.source === "dataset" && (
-                <p className="mt-1.5 text-[12.5px] text-[var(--mute)]">
+                <p className="mt-1.5 text-[0.8125rem] text-[var(--mute)]">
                   {t("w.about")}{" "}
-                  <a className="text-[var(--ice)] hover:underline" href={DHS_DROP_IN_URL} target="_blank" rel="noopener noreferrer">DHS ↗</a>
+                  <Ext href={DHS_DROP_IN_URL}>DHS</Ext>
                 </p>
               )}
               <div className="mt-1 flex flex-wrap items-center gap-x-3">
                 {directions && (
-                  <a className="inline-flex min-h-11 items-center font-semibold text-[var(--ice)] hover:underline lg:min-h-0" href={directions} target="_blank" rel="noopener noreferrer">
-                    {t("w.directions")} ↗
-                  </a>
+                  <Ext href={directions} className="inline-flex min-h-11 items-center gap-1 font-semibold lg:min-h-6">{t("w.directions")}</Ext>
                 )}
-                <a className="inline-flex min-h-11 items-center text-[var(--ice)] hover:underline lg:min-h-0" href={warm.url} target="_blank" rel="noopener noreferrer">
-                  {t("w.source")} ↗
-                </a>
+                <Ext href={warm.url} className="inline-flex min-h-11 items-center gap-1 lg:min-h-6">{t("w.source")}</Ext>
                 <span className={`chip ${warm.source === "tavily" ? "chip-t" : ""}`}>{warm.source === "tavily" ? "Tavily · nyc.gov" : t("tag.city")}</span>
               </div>
             </div>
@@ -786,20 +799,17 @@ function ActionCard({ s, unit }: { s: RunState; unit: string }) {
       </div>
       {text && (
         <div className="mt-2 flex items-center justify-end gap-2">
-          {tab === "letter" && <span className="mr-auto text-[12.5px] text-[var(--mute)]">{t("a.sign")}</span>}
+          {tab === "letter" && <span className="mr-auto text-[0.8125rem] text-[var(--mute)]">{t("a.sign")}</span>}
           {tab === "311" && nycha && (
-            <a href={NYCHA_CCC_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md border border-[var(--line)] px-3 py-1.5 text-[13px] hover:border-[#3a5272] lg:min-h-0">
-              {t("a.nychaContact")} ↗
-            </a>
+            <Ext href={NYCHA_CCC_URL} className="inline-flex min-h-11 items-center gap-1 rounded-md border border-[var(--edge)] px-3 py-1.5 text-[0.8125rem] hover:border-[var(--ice)] lg:min-h-0">{t("a.nychaContact")}</Ext>
           )}
           {tab === "311" && !nycha && (
-            <a href="https://portal.311.nyc.gov/article/?kanumber=KA-01036" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-md border border-[var(--line)] px-3 py-1.5 text-[13px] hover:border-[#3a5272] lg:min-h-0">
-              {t("a.open311")} ↗
-            </a>
+            <Ext href="https://portal.311.nyc.gov/article/?kanumber=KA-01036" className="inline-flex min-h-11 items-center gap-1 rounded-md border border-[var(--edge)] px-3 py-1.5 text-[0.8125rem] hover:border-[var(--ice)] lg:min-h-0">{t("a.open311")}</Ext>
           )}
           <CopyBtn text={text} selectTarget={contentRef} pack={s.pack} />
         </div>
       )}
+      </div>
     </Card>
   );
 }
@@ -811,7 +821,7 @@ export default function Panel({ s, unit = "", demo = false, recordedAt }: { s: R
     <div className="space-y-3">
       {demo && <ReplayBanner recordedAt={recordedAt} />}
       {s.error && !s.verdict && !s.running && (
-        <div role="alert" className="nh-card nh-in border border-[#5a2a2a] text-[14px]">{text(s.error)}</div>
+        <div role="alert" className="nh-card nh-in border border-[#5a2a2a] text-[0.875rem]">{text(s.error)}</div>
       )}
       {s.verdict ? <VerdictCard s={s} demo={demo} /> : s.running ? <Shimmer lines={3} /> : null}
       {(s.steps.length > 0 || s.running) && <ProgressCard s={s} />}
@@ -819,11 +829,9 @@ export default function Panel({ s, unit = "", demo = false, recordedAt }: { s: R
       {s.building && <OwnerCard s={s} />}
       <ActionCard s={s} unit={unit} />
       {(s.verdict || s.building) && (
-        <p className="px-1 text-[12px] text-[var(--mute)]">
+        <p className="px-1 text-[0.8125rem] text-[var(--mute)]">
           {t("foot")}{" "}
-          <a className="text-[var(--ice)] hover:underline" href="https://www.nyc.gov/site/hpd/services-and-information/heat-and-hot-water-information.page" target="_blank" rel="noopener noreferrer">
-            NYC HPD ↗
-          </a>
+          <Ext href="https://www.nyc.gov/site/hpd/services-and-information/heat-and-hot-water-information.page">NYC HPD</Ext>
         </p>
       )}
       <div className="px-1 pb-2">

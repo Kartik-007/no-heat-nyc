@@ -6,7 +6,7 @@ import type { AgentEvent, Complaint, Geo } from "@/lib/types";
 import { initialRun, reducer } from "@/lib/client/state";
 import { HttpError, geocodeAddress, loadJSON, postNearby, recordingStart, replay, runAgent, type Recorded } from "@/lib/client/stream";
 import type { Candidate } from "@/lib/data/geomatch";
-import Panel from "./Panel";
+import Panel, { verdictWords } from "./Panel";
 import AboutLink, { AboutSheet, openAbout } from "./About";
 import MapKey from "./MapKey";
 import { LanguageProvider, LanguageSelect, rich, useSite } from "./I18n";
@@ -22,8 +22,12 @@ export default function App() {
   );
 }
 
+// For a heading that appears with a question: focus goes to it once, when it is added.
+const focusHere = (el: HTMLElement | null) => el?.focus();
+
 function Site() {
-  const { t, text, num, date, language } = useSite();
+  const site = useSite();
+  const { t, text, num, date, language } = site;
   const [s, dispatch] = useReducer(reducer, undefined, initialRun);
   const [address, setAddress] = useState("");
   const [unit, setUnit] = useState("");
@@ -35,8 +39,9 @@ function Site() {
   const [checked, setChecked] = useState<number | null>(null);
   const [nearby, setNearby] = useState<Complaint[]>([]);
   const [nearbyDown, setNearbyDown] = useState(false); // live run: the nearby complaints couldn't be loaded
+  const [nearbyLoaded, setNearbyLoaded] = useState(false); // false until the answer is in, so "none yet" is never said as "0"
   const [demo, setDemo] = useState(false);
-  // True while a recorded run is on screen (demo link, wordmark double-click): labelled as recorded, never as live.
+  // True while a recorded run is on screen (the demo link): labelled as recorded, never as live.
   const [replaying, setReplaying] = useState(false);
   const [recordedAt, setRecordedAt] = useState<number | undefined>(undefined);
   const [runUnit, setRunUnit] = useState("");
@@ -46,6 +51,7 @@ function Site() {
     { state: "idle" | "checking" } | { state: "choose"; typed: string; candidates: Candidate[] } | { state: "message"; message: string }
   >({ state: "idle" });
   const addressRef = useRef<HTMLInputElement>(null);
+  const submitRef = useRef<HTMLButtonElement>(null);
   // The recorded demo: undefined while loading, null if it couldn't be loaded (no invented fallback is shown).
   const heroRef = useRef<Recorded | null | undefined>(undefined);
   const heroLoad = useRef<Promise<Recorded | null> | null>(null);
@@ -122,6 +128,7 @@ function Site() {
     if (runId.current !== id) return;
     setNearby(list ?? []);
     setNearbyDown(!list);
+    setNearbyLoaded(true);
   }, []);
 
   // Clear any report on screen (used when the chooser or a not-found message is shown instead of a run).
@@ -132,18 +139,20 @@ function Site() {
     dispatch({ type: "reset", running: false });
     setNearby([]);
     setNearbyDown(false);
+    setNearbyLoaded(false);
     setReplaying(false);
   }, []);
 
   const start = useCallback(
-    (forceDemo = false, addr?: string, bbl?: string) => {
+    (addr?: string, bbl?: string) => {
       stopRef.current?.();
       const id = ++runId.current;
       dispatch({ type: "reset", running: true });
       setNearby([]);
       setNearbyDown(false);
+      setNearbyLoaded(false);
       setRunUnit(unit.trim());
-      const useReplay = forceDemo || demo;
+      const useReplay = demo;
       setReplaying(useReplay);
       const handle = (ev: AgentEvent) => {
         if (runId.current !== id) return;
@@ -210,7 +219,7 @@ function Site() {
     const m = r.match;
     if (m.exact) {
       setLookup({ state: "idle" });
-      return start(false, a);
+      return start(a);
     }
     clearReport();
     if (m.candidates.length && m.status === "ambiguous") return setLookup({ state: "choose", typed: a, candidates: m.candidates });
@@ -219,38 +228,59 @@ function Site() {
 
   // The server re-checks the same typed address and runs only if this BBL is among its candidates.
   const choose = (typed: string, c: Candidate) => {
+    submitRef.current?.focus(); // the chooser is about to go, and focus with it
     setAddress(c.label);
     setLookup({ state: "idle" });
-    start(false, typed, c.bbl);
+    start(typed, c.bbl);
   };
 
   const day = (iso: string) => date(new Date(iso), { month: "short", day: "numeric", timeZone: "America/New_York" });
   const count = (n: React.ReactNode) => <b className="font-display text-[var(--red)]">{n}</b>;
   const started = s.running || s.steps.length > 0 || !!s.verdict || !!s.error;
-  const box = "rounded-xl border border-[var(--line)] bg-[#0b1320e6] focus-within:border-[#3a5272] lg:rounded-none lg:border-0 lg:bg-transparent";
+  const busy = s.running || lookup.state === "checking";
+  const box = "rounded-xl border border-[var(--edge)] bg-[var(--glass)] lg:rounded-none lg:border-0 lg:bg-transparent";
+
+  // What a screen reader hears as a check goes on: that it started, the verdict, and that the report is complete.
+  // Errors and "address not found" are alerts of their own.
+  const said = lookup.state === "checking" || (s.running && !s.verdict)
+    ? t("form.checking")
+    : s.running && s.verdict
+      ? verdictWords(s, replaying, recordedAt, site)
+      : s.cutShort
+        ? t("p.cut")
+        : s.doneMs
+          ? t("live.done")
+          : "";
+
+  // The map in words: its name, and what the marks on it add up to.
+  const owned = started ? (s.building?.portfolio ?? []).filter((p) => p.lat != null && p.lng != null).length : 0;
+  const mapName = s.geo ? t("map.near", { address: displayAddress(s.geo.label) }) : t("map.city");
+  const mapSummary = started && s.geo
+    ? [nearbyDown ? t("key.down") : nearbyLoaded ? t("key.near", { n: nearby.length }) : "", owned ? `${t("key.own")}: ${num(owned)}` : ""].filter(Boolean).join(". ")
+    : cityCount != null ? `${t("key.city")}: ${num(cityCount)}` : "";
 
   return (
     <div
       className={`relative flex min-h-dvh w-full flex-col bg-[var(--bg)] text-[var(--ink)] lg:block lg:h-dvh lg:overflow-hidden ${started ? "nh-results" : ""}`}
     >
+      <div role="status" className="sr-only">{said}</div>
+
       {/* top bar */}
       <header className="z-20 bg-[var(--bg)] px-4 pb-3 pt-3 lg:absolute lg:inset-x-0 lg:top-0 lg:bg-transparent lg:bg-gradient-to-b lg:from-[#0b1320f2] lg:via-[#0b1320b0] lg:to-transparent lg:px-5 lg:pb-8 lg:pt-4">
         <div className="flex flex-wrap items-center gap-2 min-[360px]:gap-3">
-          <button
-            type="button"
-            onDoubleClick={() => start(true)}
-            className="font-display mr-auto cursor-default select-none max-lg:order-[-3] text-[19px] leading-none min-[360px]:text-[24px] lg:mr-2"
-            title=""
-          >
+          {/* A plain link on purpose: loading the page again clears the report. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className="font-display mr-auto max-lg:order-[-3] text-[1.1875rem] leading-none min-[360px]:text-[1.5rem] lg:mr-2">
             No Heat <span className="text-[var(--red)]">NYC</span>
-          </button>
+          </a>
           {/* Outside the address form, and before it: it changes the site's words, not the check. */}
-          <LanguageSelect className="max-lg:order-[-2] max-[359px]:w-[86px]" />
+          <LanguageSelect className="max-lg:order-[-2] max-[359px]:w-[5.375rem]" />
           <form
             className="w-full lg:w-auto lg:min-w-[320px] lg:flex-1"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (busy) return;
               if (address.trim() || demo) {
                 setNeedAddress(false);
                 submit();
@@ -260,53 +290,51 @@ function Site() {
               }
             }}
           >
-            <div className="flex w-full flex-col gap-2 lg:flex-row lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--line)] lg:bg-[#0b1320e6] lg:shadow-lg lg:backdrop-blur lg:focus-within:border-[#3a5272]">
+            <div className="flex w-full flex-col gap-2 lg:flex-row lg:gap-0 lg:overflow-hidden lg:rounded-xl lg:border lg:border-[var(--edge)] lg:bg-[var(--glass)] lg:shadow-lg lg:backdrop-blur">
               <div className={`flex min-w-0 flex-1 ${box}`}>
                 <svg viewBox="0 0 20 20" className="ml-3 h-5 w-5 shrink-0 self-center text-[var(--mute)]" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <circle cx="9" cy="9" r="6" />
                   <path d="M14 14l4 4" />
                 </svg>
-                <input
-                  ref={addressRef}
-                  value={address}
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                    if (needAddress) setNeedAddress(false);
-                    if (lookup.state === "message" || lookup.state === "choose") setLookup({ state: "idle" });
-                  }}
-                  placeholder={t("form.address.placeholder")}
-                  aria-label={t("form.address.label")}
-                  aria-invalid={needAddress || undefined}
-                  aria-describedby={needAddress ? "need-address" : undefined}
-                  autoComplete="street-address"
-                  enterKeyHint="search"
-                  className="min-h-11 min-w-0 flex-1 bg-transparent px-3 py-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:min-h-0 lg:text-[15px]"
-                />
+                <label className="nh-field min-w-0 flex-1">
+                  <span className="nh-label">{t("form.address.label")}</span>
+                  <input
+                    ref={addressRef}
+                    value={address}
+                    onChange={(e) => {
+                      setAddress(e.target.value);
+                      if (needAddress) setNeedAddress(false);
+                      if (lookup.state === "message" || lookup.state === "choose") setLookup({ state: "idle" });
+                    }}
+                    placeholder="2265 Olinville Ave, Bronx"
+                    aria-invalid={needAddress || undefined}
+                    aria-describedby={needAddress ? "need-address" : undefined}
+                    autoComplete="street-address"
+                    enterKeyHint="search"
+                    className="nh-inset text-[1rem] lg:text-[0.9375rem]"
+                  />
+                </label>
               </div>
               <div className={`flex min-h-12 lg:contents ${box}`}>
-                <input
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  placeholder={t("form.unit.placeholder")}
-                  aria-label={t("form.unit.label")}
-                  autoComplete="address-line2"
-                  className="min-w-0 flex-1 bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-16 lg:flex-none lg:border-l lg:border-[var(--line)] lg:text-[14px]"
-                />
-                <input
-                  value={indoor}
-                  onChange={(e) => setIndoor(e.target.value.replace(/[^\d.]/g, ""))}
-                  placeholder={t("form.indoor.placeholder")}
-                  inputMode="decimal"
-                  aria-label={t("form.indoor.label")}
-                  className="min-w-0 flex-1 border-l border-[var(--line)] bg-transparent px-3 text-[16px] outline-none placeholder:text-[#5f7896] lg:w-24 lg:flex-none lg:text-[14px]"
-                />
+                {/* The short words are drawn; the full ones are for screen readers. */}
+                <label className="nh-field min-w-0 flex-1 text-[1rem] lg:w-[5rem] lg:flex-none lg:border-l lg:border-[var(--edge)] lg:text-[0.875rem]">
+                  <span className="nh-label">{t("form.unit.placeholder")}</span>
+                  <span className="sr-only"> {t("form.unit.label")}</span>
+                  <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder=" " autoComplete="address-line2" className="nh-inset" />
+                </label>
+                <label className="nh-field min-w-0 flex-1 border-l border-[var(--edge)] text-[1rem] lg:w-[6.5rem] lg:flex-none lg:text-[0.875rem]">
+                  <span className="nh-label">{t("form.indoor.placeholder")}</span>
+                  <span className="sr-only"> {t("form.indoor.label")}</span>
+                  <input value={indoor} onChange={(e) => setIndoor(e.target.value.replace(/[^\d.]/g, ""))} placeholder=" " inputMode="decimal" className="nh-inset" />
+                </label>
               </div>
               <button
                 type="submit"
-                disabled={s.running || lookup.state === "checking"}
-                className="min-h-12 w-full whitespace-nowrap rounded-xl bg-[var(--red)] px-5 text-[16px] font-semibold text-white transition hover:brightness-110 disabled:opacity-70 lg:min-h-0 lg:w-auto lg:rounded-none lg:text-[15px]"
+                ref={submitRef}
+                aria-disabled={busy}
+                className="min-h-12 w-full whitespace-nowrap rounded-xl nh-on-red bg-[var(--red-solid)] px-5 text-[1rem] font-semibold text-white transition hover:brightness-110 aria-disabled:cursor-default aria-disabled:bg-[#24364f] lg:min-h-0 lg:w-auto lg:rounded-none lg:text-[0.9375rem]"
               >
-                {s.running || lookup.state === "checking" ? t("form.checking") : t("form.submit")}
+                {busy ? t("form.checking") : t("form.submit")}
               </button>
             </div>
           </form>
@@ -314,32 +342,32 @@ function Site() {
           <button
             type="button"
             onClick={() => openAbout()}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-2.5 text-[13px] min-[360px]:px-3 text-[var(--ice)] hover:border-[#3a5272] max-lg:order-[-1] lg:min-h-10"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-3 text-[0.8125rem] text-[var(--ice)] hover:border-[var(--ice)] max-lg:order-[-1] lg:min-h-10"
           >
-            <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[10px] font-bold leading-none">?</span>
-            <span className="max-sm:sr-only">{t("how")}</span>
+            <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center rounded-full border border-current text-[0.75rem] font-bold leading-none">?</span>
+            <span className="max-sm:sr-only lg:max-xl:sr-only">{t("how")}</span>
           </button>
           {needAddress && (
-            <p id="need-address" role="alert" className="nh-in w-full text-[14px] font-semibold text-[#ffb3ab] lg:-mt-1">
+            <p id="need-address" role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">
               {t("form.needAddress")}
             </p>
           )}
           {lookup.state === "message" && (
-            <p role="alert" className="nh-in w-full text-[14px] font-semibold text-[#ffb3ab] lg:-mt-1">
+            <p role="alert" className="nh-in w-full text-[0.875rem] font-semibold text-[#ffb3ab] lg:-mt-1">
               {text(lookup.message)}
             </p>
           )}
         </div>
         {lookup.state === "choose" && (
-          <div role="group" aria-labelledby="choose-title" className="nh-in mt-3 rounded-xl border border-[var(--line)] bg-[#0b1320f2] p-3 shadow-lg backdrop-blur lg:ml-[150px] lg:max-w-[560px]">
-            <h2 id="choose-title" className="mb-2 text-[15px] font-semibold">{t("choose.title")}</h2>
+          <div role="group" aria-labelledby="choose-title" className="nh-in mt-3 rounded-xl border border-[var(--line)] bg-[var(--glass)] p-3 shadow-lg backdrop-blur lg:ml-[150px] lg:max-w-[560px]">
+            <h2 id="choose-title" ref={focusHere} tabIndex={-1} className="mb-2 text-[0.9375rem] font-semibold">{t("choose.title")}</h2>
             <div className="flex flex-col gap-2">
               {lookup.candidates.map((c) => (
                 <button
                   key={c.bbl}
                   type="button"
                   onClick={() => choose(lookup.typed, c)}
-                  className="min-h-12 rounded-lg border border-[var(--line)] bg-[var(--card)] px-3 py-2 text-left text-[15px] hover:border-[#3a5272]"
+                  className="min-h-12 rounded-lg border border-[var(--edge)] bg-[var(--card)] px-3 py-2 text-left text-[0.9375rem] hover:border-[var(--ice)]"
                 >
                   {c.label}
                 </button>
@@ -351,7 +379,7 @@ function Site() {
                   addressRef.current?.focus();
                   addressRef.current?.select();
                 }}
-                className="min-h-12 rounded-lg px-3 py-2 text-left text-[14px] text-[var(--ice)] hover:underline"
+                className="min-h-12 rounded-lg px-3 py-2 text-left text-[0.875rem] text-[var(--ice)] underline underline-offset-2"
               >
                 {t("choose.none")}
               </button>
@@ -360,10 +388,12 @@ function Site() {
         )}
       </header>
 
+      <main className={`flex flex-col lg:block ${started ? "" : "flex-1"}`}>
+      {started && <h1 className="sr-only">No Heat NYC</h1>}
       {mapDown && (
         <p
           role="status"
-          className="z-20 mx-4 mb-2 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-3 py-2 text-[13px] text-[var(--mute)] lg:absolute lg:left-6 lg:top-[104px] lg:mx-0 lg:max-w-sm"
+          className="z-20 mx-4 mb-2 rounded-lg border border-[var(--line)] bg-[var(--glass)] px-3 py-2 text-[0.8125rem] text-[var(--mute)] lg:absolute lg:left-6 lg:top-[6.5rem] lg:mx-0 lg:max-w-sm"
         >
           {t("map.down")}
         </p>
@@ -374,7 +404,8 @@ function Site() {
           started ? "h-[38dvh] shrink-0 lg:h-auto" : "flex flex-1 flex-col justify-end lg:block"
         }`}
       >
-        <Map citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
+        <Map name={mapName} describedBy="map-summary" citywide={citywide} nearby={nearby} target={s.geo} portfolio={s.building?.portfolio} hideCitywide={nearbyDown} onUnavailable={() => setMapDown(true)} />
+        <p id="map-summary" className="sr-only">{mapSummary}</p>
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,#0b1320cc_100%)]" />
         {!mapDown && (
           <MapKey
@@ -382,31 +413,30 @@ function Site() {
             citywide={!nearbyDown && !!citywide?.length}
             nearby={started && !!s.geo && !nearbyDown ? nearby.length : 0}
             nearbyDown={started && !!s.geo && nearbyDown}
-            portfolio={started ? (s.building?.portfolio ?? []).filter((p) => p.lat != null && p.lng != null).length : 0}
+            portfolio={owned}
           />
         )}
 
-
         {/* citywide counter / intro */}
         {!started && (
-          <div className="nh-in relative z-10 bg-[radial-gradient(ellipse_at_bottom_left,#0b1320f0_30%,transparent_70%)] px-5 pb-4 pt-8 lg:absolute lg:bottom-0 lg:left-0 lg:max-w-[640px] lg:pb-8 lg:pl-6 lg:pr-24 lg:pt-24">
-            <h1 className="font-display text-[30px] leading-[1.02] drop-shadow-lg min-[370px]:text-[34px] lg:text-[44px]">
+          <div className="nh-hero nh-in relative z-10 bg-[radial-gradient(ellipse_at_bottom_left,#0b1320f0_30%,transparent_70%)] px-5 pb-4 pt-8 lg:absolute lg:bottom-0 lg:left-0 lg:max-w-[640px] lg:pb-8 lg:pl-6 lg:pr-24 lg:pt-24">
+            <h1 className="font-display text-[1.875rem] leading-[1.02] drop-shadow-lg min-[370px]:text-[2.125rem] lg:text-[2.75rem]">
               {rich(t("hero.title"))}
             </h1>
-            <p className="mt-3 text-[15px] text-[#c9d6e5] lg:text-[16px]">
+            <p className="mt-3 text-[0.9375rem] text-[var(--ink)] lg:text-[1rem]">
               {t("hero.text")}
             </p>
             {(cityMeta || cityCount != null) && (
-              <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#0b1320d9] px-4 py-2.5 text-[15px] backdrop-blur">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--red)] opacity-75" />
+              <div className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[var(--glass)] px-4 py-2.5 text-[0.9375rem] backdrop-blur">
+                <span aria-hidden="true" className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full [animation-iteration-count:4] bg-[var(--red)] opacity-75" />
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--red)]" />
                 </span>
                 {cityMeta ? (
                   <span>
                     {rich(t("count.dated", { n: num(cityMeta.count), days: cityMeta.windowDays, date: day(cityMeta.asOf) }), { b: count })}
                     {cityMeta.dataUpdatedAt && (
-                      <span className="text-[13px] text-[var(--mute)]"> · {t("count.updated", { date: day(cityMeta.dataUpdatedAt) })}</span>
+                      <span className="text-[0.8125rem] text-[var(--mute)]"> · {t("count.updated", { date: day(cityMeta.dataUpdatedAt) })}</span>
                     )}
                   </span>
                 ) : (
@@ -423,7 +453,7 @@ function Site() {
               {/* Inline in the same line box at a smaller size, so the row keeps its height; never wraps, and left out
                   on the narrowest phones where it might. */}
               {checked != null && (
-                <span className="nh-in ml-2 hidden whitespace-nowrap text-[13px] text-[var(--mute)] min-[360px]:inline">
+                <span className="nh-in ml-2 hidden whitespace-nowrap text-[0.8125rem] text-[var(--mute)] min-[360px]:inline">
                   · {t("count.checks", { n: num(checked) })}
                 </span>
               )}
@@ -434,10 +464,14 @@ function Site() {
 
       {/* side panel */}
       {started && (
-        <aside className="nh-scroll relative z-10 px-4 pb-6 pt-4 lg:absolute lg:bottom-4 lg:right-4 lg:top-[84px] lg:w-[440px] lg:overflow-y-auto lg:px-0 lg:pb-0 lg:pt-0">
+        <section
+          aria-label={t("live.report")}
+          className="nh-scroll relative z-10 px-4 pb-6 pt-4 lg:absolute lg:bottom-4 lg:right-4 lg:top-[5.5rem] lg:overflow-y-auto lg:px-0 lg:pb-0 lg:pt-0 lg:w-[27.5rem]"
+        >
           <Panel s={s} unit={runUnit} demo={replaying} recordedAt={recordedAt} />
-        </aside>
+        </section>
       )}
+      </main>
 
       <AboutSheet />
     </div>

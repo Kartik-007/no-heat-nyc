@@ -4,7 +4,11 @@ export const ru: Messages = {
   // page and header
   "page.title": "No Heat NYC: обязаны ли вам сейчас давать отопление?",
   "lang.label": "Язык сайта",
-  "form.address.placeholder": "Адрес в Нью-Йорке: 2265 Olinville Ave, Bronx",
+  "live.done": "Ваш отчет готов.",
+  "live.report": "Ваш отчет",
+  "p.running": "Выполняется",
+  "p.finished": "Готово",
+  "link.newTab": "откроется в новой вкладке",
   "form.address.label": "Ваш адрес в Нью-Йорке",
   "form.unit.placeholder": "Кв.",
   "form.unit.label": "Номер квартиры (необязательно)",
@@ -25,7 +29,8 @@ export const ru: Messages = {
   "count.recent": "Недавних жалоб на отопление или горячую воду в 311: <b>{n}</b>",
   "count.checks": "проверок адресов: {n}",
   // map
-  "map.label": "Карта",
+  "map.near": "Карта жалоб на отопление рядом с адресом {address}",
+  "map.city": "Карта жалоб на отопление по всему Нью-Йорку",
   "map.loading": "Карта загружается…",
   "map.down": "Карта не загружается на этом устройстве. Результаты ниже все равно доступны.",
   "key.label": "Обозначения на карте",

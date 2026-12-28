@@ -28,7 +28,7 @@ export default function MapKey({ started, citywide, nearby, nearbyDown, portfoli
   if (!items.length) return null;
   if (inline)
     return (
-      <div role="group" aria-label={t("key.label")} className="mt-3 text-[12px] leading-snug text-[#c9d6e5] lg:hidden">
+      <div role="group" aria-label={t("key.label")} className="mt-3 text-[0.8125rem] leading-snug text-[var(--ink)] lg:hidden">
         <ul className="space-y-0.5">
           {items.map((it) => (
             <li key={it.key} className="flex items-center gap-2">
@@ -43,7 +43,7 @@ export default function MapKey({ started, citywide, nearby, nearbyDown, portfoli
     <div
       role="group"
       aria-label={t("key.label")}
-      className={`nh-in pointer-events-none absolute left-2 top-2 z-10 max-w-[calc(100%-16px)] rounded-lg bg-[#0b1320d9] px-2 py-1 text-[11px] leading-snug text-[#c9d6e5] backdrop-blur lg:top-auto lg:max-w-[340px] lg:rounded-xl lg:px-4 lg:py-2.5 lg:text-[13px] ${
+      className={`nh-in pointer-events-none absolute left-2 top-2 z-10 max-w-[calc(100%-16px)] rounded-lg bg-[var(--glass)] px-2 py-1 text-[0.75rem] leading-snug text-[var(--ink)] backdrop-blur lg:top-auto lg:max-w-[340px] lg:rounded-xl lg:px-4 lg:py-2.5 lg:text-[0.8125rem] ${
         started ? "lg:bottom-6 lg:left-6" : "max-lg:hidden lg:bottom-12 lg:left-auto lg:right-5"
       }`}
     >

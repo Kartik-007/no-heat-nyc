@@ -57,7 +57,7 @@ export function LanguageSelect({ className = "" }: { className?: string }) {
       value={language}
       onChange={(e) => choose(e.target.value as Language)}
       aria-label={t("lang.label")}
-      className={`min-h-11 min-w-0 rounded-lg border border-[var(--line)] bg-[#0b1320e6] px-1.5 text-[16px] text-[var(--ink)] hover:border-[#3a5272] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ice)] lg:min-h-10 lg:text-[14px] ${className}`}
+      className={`min-h-11 min-w-0 rounded-lg border border-[var(--edge)] bg-[var(--glass)] px-1.5 text-[1rem] text-[var(--ink)] hover:border-[var(--ice)] lg:min-h-10 lg:text-[0.875rem] ${className}`}
     >
       {LANGUAGES.map((l) => (
         <option key={l} value={l} lang={HTML_LANG[l]} className="bg-[#0b1320]">

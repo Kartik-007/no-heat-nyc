@@ -8,9 +8,27 @@
   --ink: #eef3f8;
   --mute: #9fb0c4;
   --ice: #7cc4ff;
-  --red: #ff4a3d;
-  --line: #24364f;
+  --red: #ff4a3d; /* red words and marks on the dark background */
+  --red-solid: #c8281c; /* behind white text: 5.6 to 1 */
+  --dim: #8497b0; /* the faintest text: 5.3 to 1 on --card */
+  --line: #24364f; /* dividers */
+  --edge: #5f7896; /* the edge of a field or button */
+  --glass: #0b1320e6; /* small panels over the map */
 }
+
+/* One clear focus ring for every control. */
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+.nh-inset:focus-visible { outline-offset: -3px; } /* where the parent would cut the ring off */
+.maplibregl-canvas:focus-visible, .mapboxgl-canvas:focus-visible { outline-offset: -4px; }
+.nh-on-red:focus-visible { outline-color: #fff; outline-offset: -5px; }
+
+/* A field's label starts where a placeholder would be and moves up, smaller, once the field is in use. */
+.nh-field { position: relative; display: block; }
+.nh-field input { width: 100%; height: 100%; min-height: 3.25rem; padding: 1.25rem .75rem .25rem; background: transparent; }
+.nh-field input::placeholder { color: transparent; }
+.nh-field input:focus::placeholder { color: var(--dim); }
+.nh-label { position: absolute; left: .75rem; right: .25rem; top: 50%; transform: translateY(-50%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dim); pointer-events: none; transition: top .15s, transform .15s, font-size .15s; }
+.nh-field:has(input:focus) .nh-label, .nh-field:has(input:not(:placeholder-shown)) .nh-label { top: .3rem; transform: none; font-size: .75rem; line-height: 1rem; }
 
 @theme inline {
   --font-sans: var(--font-inter), system-ui, sans-serif;
@@ -22,12 +40,12 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 
 .font-display { font-family: var(--font-archivo), var(--font-inter), sans-serif; font-weight: 800; font-stretch: 112%; letter-spacing: -0.005em; }
 
-.nh-card { background: #16233aee; backdrop-filter: blur(10px); border: 1px solid #ffffff0d; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 40px -20px #000a; }
+.nh-card { background: var(--card); border: 1px solid #ffffff0d; border-radius: 16px; padding: 16px 18px; box-shadow: 0 20px 40px -20px #000a; }
 
-.nh-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 6px; transition: background .15s; }
+.nh-row { position: relative; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 6px; margin: 0 -6px; border-top: 1px solid var(--line); border-radius: 6px; transition: background .15s; }
 .nh-row:hover { background: #ffffff08; }
 
-.chip { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: #24364f; color: var(--ice); white-space: nowrap; }
+.chip { font-size: .75rem; padding: 1px 8px; border-radius: 99px; background: #24364f; color: var(--ice); white-space: nowrap; }
 .chip-t { background: #3a2330; color: #ffb3ab; }
 
 @keyframes nh-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -42,15 +60,21 @@ body { font-family: var(--font-inter), system-ui, sans-serif; }
 /* building marker */
 .nh-marker { position: relative; width: 22px; height: 22px; }
 .nh-marker i { position: absolute; inset: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #ff4a3d, 0 0 24px 6px #ff4a3daa; }
-.nh-marker span { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #ff4a3d; animation: nh-pulse 2s ease-out infinite; }
+.nh-marker span { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid #ff4a3d; animation: nh-pulse 2s ease-out 2 both; }
+/* Two pulses each, over after five seconds. */
 .nh-marker span:nth-child(2) { animation-delay: 1s; }
 @keyframes nh-pulse { from { transform: scale(1); opacity: .9; } to { transform: scale(4.5); opacity: 0; } }
 
 .mapboxgl-ctrl-attrib, .maplibregl-ctrl-attrib { opacity: .5; }
 /* keep the map attribution clear of the results panel on desktop */
 @media (min-width: 1024px) {
-  .nh-results .maplibregl-ctrl-bottom-right, .nh-results .mapboxgl-ctrl-bottom-right { right: 460px; }
+  .nh-results .maplibregl-ctrl-bottom-right, .nh-results .mapboxgl-ctrl-bottom-right { right: 28.75rem; }
 }
 
 /* Extra letter spacing breaks up joined Bengali letters and looks wrong between Chinese characters. */
 :lang(bn) *, :lang(zh) * { letter-spacing: normal !important; }
+
+/* Less motion when the device asks for it. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
